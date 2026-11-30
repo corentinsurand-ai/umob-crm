@@ -7052,9 +7052,6 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
 }
 
 
-}
-
-
 /* ===================== 📥 Vue Import quarantaine Sellsy ===================== */
 // Format du JSON produit par l'analyse de quarantaine (Vibe, 12/11/2026).
 interface FicheImport {
