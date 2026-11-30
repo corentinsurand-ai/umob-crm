@@ -6939,7 +6939,10 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
           <div className="absolute left-0 top-full z-30 mt-1 w-56 rounded-xl border border-slate-200 bg-white p-2 text-left normal-case tracking-normal shadow-lg">
             <div className="mb-1 flex items-center justify-between">
               <span className="text-[9.5px] font-black uppercase tracking-wider text-slate-400">{label}</span>
-              <button className="text-[10px] font-black text-cyan-700 hover:underline" onClick={() => { const o: Record<string, string[]> = {}; for (const k of Object.keys(filtres)) if (k !== id) o[k] = filtres[k]; setFiltres(o); }}>Tout</button>
+              <span className="flex items-center gap-1">
+                <button className="text-[10px] font-black text-cyan-700 hover:underline" onClick={() => { const o: Record<string, string[]> = {}; for (const k of Object.keys(filtres)) if (k !== id) o[k] = filtres[k]; setFiltres(o); }}>Tout</button>
+                <button onClick={() => setFiltreOuvert("")} title="Fermer" className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-black text-slate-500 hover:bg-slate-200">✕</button>
+              </span>
             </div>
             <input value={qF} onChange={(e) => setQF(e.target.value)} placeholder="Rechercher une valeur…"
               className="mb-1 w-full rounded-lg border border-slate-200 px-2 py-1 text-[11px] outline-none focus:border-cyan-500" />
