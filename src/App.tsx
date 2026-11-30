@@ -429,7 +429,7 @@ type TypeActivite = "note" | "email" | "appel" | "tache" | "reunion" | "etape" |
 // compatibilité des anciennes activités.
 // `contactId`/`dealId` (optionnels) : liens de l'activité vers un contact et/ou
 // un deal de SON entreprise. Les activités ne vivent QUE sur les entreprises.
-interface Activite { date: string; texte: string; type?: TypeActivite; echeance?: string; dateISO?: string; heure?: string; heureEche?: string; contactId?: string; dealId?: string; fait?: boolean; clotureLe?: string; /* Champs enrichis par le webhook Ringover (api/ringover.ts) : analyse IA de l appel — jamais d invention, vides si la source est muette. */ appelId?: string; numeroAppel?: string; directionAppel?: string; dureeAppel?: string; resumeIA?: string; sentiment?: string; sujets?: string; scoreIA?: number; transcription?: string; urlEnregistrement?: string; scorecard?: { [k: string]: { note: number; j: string } } }
+interface Activite { date: string; texte: string; type?: TypeActivite; echeance?: string; dateISO?: string; heure?: string; heureEche?: string; contactId?: string; dealId?: string; fait?: boolean; clotureLe?: string; /* Champs enrichis par le webhook Ringover (api/ringover.ts) : analyse IA de l appel — jamais d invention, vides si la source est muette. */ appelId?: string; numeroAppel?: string; directionAppel?: string; dureeAppel?: string; resumeIA?: string; sentiment?: string; sujets?: string; scoreIA?: number; transcription?: string; urlEnregistrement?: string; scorecard?: { [k: string]: { note: number; j: string } } } auteur?: string;
 
 // Source de vérité unique pour l'affichage de chaque type dans la timeline :
 // icône, libellé et couleur (utilisés par la timeline ET le composer, donc cohérents partout).
@@ -456,7 +456,7 @@ const META_ACT: Record<TypeActivite, { icone: string; libelle: string; couleur: 
 
 // Même chose pour le deal : plus de liste d'activités propre. Les « étapes »
 // horodatées sont journalisées sur l'entreprise avec un lien `dealId`.
-interface Deal { id: string; nom: string; entrepriseId: string; contactId: string; montant: number; etape: Etape; action: string; echeance: string; notes: string; fait: boolean }
+interface Deal { id: string; nom: string; entrepriseId: string; contactId: string; montant: number; etape: Etape; action: string; echeance: string; notes: string; fait: boolean; auteur?: string }
 
 // L'état global de l'application : la base de données entière tient dans cet objet.
 interface Etat { entreprises: Entreprise[]; contacts: Contact[]; deals: Deal[]; devis?: DevisBrouillon | null; modelesMailDevis?: ModeleMailDevis[]; signatureMail?: string; documentsDevis?: DocumentDevis[] }
@@ -4363,7 +4363,10 @@ function ModaleTache({ kind, titre, contexte, dateFr, heure, fait, lien, onOuvre
     </motion.div>
   );
 }
-function VueAgenda({ etat, onOuvre, onAjouter, onMajActivite }: { etat: Etat; onOuvre: (c: Cible) => void; onAjouter: (id: string, activite: Activite) => void; onMajActivite: (id: string, ev: Activite, patch: Partial<Activite>) => void }) {
+function VueAgenda({ etat, onOuvre, onAjouter, onMajActivite, monEmail }: { etat: Etat; onOuvre: (c: Cible) => void; onAjouter: (id: string, activite: Activite) => void; onMajActivite: (id: string, ev: Activite, patch: Partial<Activite>) => void; monEmail: string }) {
+  // Filtre « Mes tâches » : ne montre que les tâches, RDV et actions de deal
+  // créés par le compte connecté (champ auteur, attribué à la création).
+  const [mesTaches, setMesTaches] = useState(false);
   const auj = new Date();
   const [mode, setMode] = useState<"mois" | "semaine">("mois");
   const [curseur, setCurseur] = useState({ a: auj.getFullYear(), m: auj.getMonth() }); // mois affiché
@@ -4459,6 +4462,7 @@ function VueAgenda({ etat, onOuvre, onAjouter, onMajActivite }: { etat: Etat; on
     // uniquement leurs listes, et chaque événement résout ses liens
     // `contactId`/`dealId` pour ouvrir directement la bonne fiche.
     for (const e of etat.entreprises) for (const ac of e.activites) {
+      if (mesTaches && (ac.auteur || "").toLowerCase() !== monEmail.toLowerCase()) continue;
       const d = parseEcheance(ac.echeance || "");
       if (d && (ac.type === "tache" || ac.type === "reunion")) {
         const ct = ac.contactId ? nomContact.get(ac.contactId) : null;
@@ -4473,6 +4477,7 @@ function VueAgenda({ etat, onOuvre, onAjouter, onMajActivite }: { etat: Etat; on
       }
     }
     for (const d of etat.deals) {
+      if (mesTaches && (d.auteur || "").toLowerCase() !== monEmail.toLowerCase()) continue;
       // Contexte = entreprise liée au deal (repli sur le nom du deal).
       const soc = nomEntreprise.get(d.entrepriseId) || ("Deal « " + d.nom + " »");
       const ed = parseEcheance(d.echeance);
@@ -4485,7 +4490,7 @@ function VueAgenda({ etat, onOuvre, onAjouter, onMajActivite }: { etat: Etat; on
       idx.get(cle)!.push(ev);
     }
     return idx;
-  }, [etat]);
+  }, [etat, mesTaches, monEmail]);
   const duJour = (d: { j: number; m: number; a: number }) => parJour.get(d.j + "/" + d.m + "/" + d.a) || [];
 
   const estAuj = (d: { j: number; m: number; a: number }) => d.j === auj.getDate() && d.m === auj.getMonth() && d.a === auj.getFullYear();
@@ -4608,8 +4613,11 @@ function VueAgenda({ etat, onOuvre, onAjouter, onMajActivite }: { etat: Etat; on
               className="rounded-xl border border-slate-200 px-2 py-1 text-[10.5px] font-black text-slate-500 hover:bg-slate-50">Aujourd’hui</button>
           </div>
           {/* Bouton « Consigner » (ce qui a été fait + action suivante) et
-              bascule Mois/Semaine. */}
+              bascule Mois/Semaine. « Mes tâches » filtre sur le créateur. */}
           <div className="flex items-center gap-2">
+            <button onClick={() => setMesTaches(!mesTaches)}
+              className={"rounded-full px-3 py-1 text-[11px] font-black transition-colors " + (mesTaches ? "bg-cyan-600 text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200")}
+              title="Ne montrer que les tâches, RDV et actions créés par ton compte">{mesTaches ? "✓ Mes tâches" : "Mes tâches"}</button>
             <button onClick={ouvrirForm}
               className="rounded-xl px-3 py-1.5 text-[11.5px] font-black text-white"
               style={{ background: "linear-gradient(135deg,#57c26b,#4f9ee8)" }}>➕ Consigner</button>
@@ -5394,7 +5402,16 @@ function VueContacts({ etat, recherche, onOuvre }: { etat: Etat; recherche: stri
        même style que les listes Entreprises/Contacts. Chaque ligne ouvre la
        modale du deal ; l'entreprise et le contact ont leurs propres liens.
        Tri : montant décroissant (les plus gros enjeux d'abord). ---- */
-function VueDeals({ etat, recherche, onOuvre }: { etat: Etat; recherche: string; onOuvre: (c: Cible) => void }) {
+function VueDeals({ etat, recherche, onOuvre, monEmail }: { etat: Etat; recherche: string; onOuvre: (c: Cible) => void; monEmail: string }) {
+  // Filtre « Mes deals » : ne montre que les deals dont le compte connecté
+  // est le créateur (champ auteur, attribué automatiquement à la création).
+  const [mesDeals, setMesDeals] = useState(false);
+  // Nom lisible du créateur depuis son email (« nicolas.surand@… » → « Nicolas Surand »).
+  const qui = (d: Deal) => {
+    const r = d.auteur || "";
+    if (!r) return "—";
+    return r.split("@")[0].split(/[._-]/).map((m) => m ? m[0].toUpperCase() + m.slice(1) : "").join(" ").trim();
+  };
   const q = recherche.toLowerCase().trim();
   // Une prochaine action est « en retard » si son échéance est passée et
   // qu'elle n'est pas marquée faite (même logique que l'agenda).
@@ -5407,6 +5424,7 @@ function VueDeals({ etat, recherche, onOuvre }: { etat: Etat; recherche: string;
   };
   // La recherche porte sur le deal + son entreprise + son contact.
   const liste = etat.deals.filter((d) => {
+    if (mesDeals && (d.auteur || "").toLowerCase() !== monEmail.toLowerCase()) return false;
     const e = etat.entreprises.find((x) => x.id === d.entrepriseId);
     const c = etat.contacts.find((x) => x.id === d.contactId);
     return !q || [d.nom, d.etape, d.action, e?.nom || "", c ? c.prenom + " " + c.nom : ""].join(" ").toLowerCase().includes(q)
@@ -5418,6 +5436,11 @@ function VueDeals({ etat, recherche, onOuvre }: { etat: Etat; recherche: string;
   const nbRetard = liste.filter(enRetard).length;
   return (
     <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="flex items-center justify-end border-b border-slate-100 px-4 py-2">
+        <button onClick={() => setMesDeals(!mesDeals)}
+          className={"rounded-full px-3 py-1 text-[11px] font-black transition-colors " + (mesDeals ? "bg-cyan-600 text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200")}
+          title="Ne montrer que les deals créés par ton compte"> {mesDeals ? "✓ Mes deals" : "Mes deals"}</button>
+      </div>
       <div className="overflow-x-auto">
       <table className="w-full min-w-[680px] text-left">
         <thead>
@@ -5425,6 +5448,7 @@ function VueDeals({ etat, recherche, onOuvre }: { etat: Etat; recherche: string;
             <th className="px-4 py-2.5">Deal</th>
             <th className="px-4 py-2.5">Entreprise</th>
             <th className="px-4 py-2.5">Contact</th>
+            <th className="px-4 py-2.5">Responsable</th>
             <th className="px-4 py-2.5">Étape</th>
             <th className="px-4 py-2.5">Prochaine action</th>
             <th className="px-4 py-2.5 text-right">Montant</th>
@@ -5455,6 +5479,7 @@ function VueDeals({ etat, recherche, onOuvre }: { etat: Etat; recherche: string;
                       className="text-[12px] font-semibold text-cyan-600 hover:underline">{c.prenom} {c.nom}</button>
                   ) : <span className="text-[12px] text-slate-400">—</span>}
                 </td>
+                <td className="whitespace-nowrap px-4 py-2.5"><span className="text-[11.5px] font-semibold text-slate-600" title={d.auteur || ""}>{qui(d)}</span></td>
                 <td className="whitespace-nowrap px-4 py-2.5"><Badge texte={d.etape} couleur={couleurEtape(d.etape)} /></td>
                 <td className="px-4 py-2.5">
                   {d.action ? (
@@ -5474,7 +5499,7 @@ function VueDeals({ etat, recherche, onOuvre }: { etat: Etat; recherche: string;
             );
           })}
           {liste.length === 0 && (
-            <tr><td colSpan={6} className="px-4 py-8 text-center text-[12.5px] text-slate-400">Aucun deal ne correspond à ta recherche.</td></tr>
+            <tr><td colSpan={7} className="px-4 py-8 text-center text-[12.5px] text-slate-400">Aucun deal{mesDeals ? " à toi (filtre « Mes deals » actif)" : " ne correspond à ta recherche"}.</td></tr>
           )}
         </tbody>
       </table>
@@ -5725,7 +5750,38 @@ const syncDepuisSheet = async (etatInitial: Etat): Promise<{ crees: number; modi
 };
 let setEtatGlobal: (e: Etat) => void = () => {};
 export default function App() {
-  const [etat, setEtat] = useState<Etat>(ETAT_VIDE); // la « base de données »
+  const [etat, setEtatBrut] = useState<Etat>(ETAT_VIDE); // la « base de données »
+  // ── ATTRIBUTION AU CRÉATEUR ─────────────────────────────────────────────
+  // Wrapper de setEtat : tout deal ou activité NOUVEAU apparu dans une
+  // mutation reçoit l'email du compte connecté (champ auteur = créateur).
+  // Les objets existants ne sont jamais retouchés ; les appels déposés par
+  // le webhook Ringover (champ appelId) ne sont pas attribués ; rien n'est
+  // attribué au chargement initial (état précédent vide).
+  const setEtat = (up: Etat | ((s: Etat) => Etat)): void => setEtatBrut((prev) => {
+    const next = typeof up === "function" ? (up as (s: Etat) => Etat)(prev) : (up as Etat);
+    if (!monEmail || prev === next) return next;
+    if (prev.entreprises.length === 0 && prev.deals.length === 0 && prev.contacts.length === 0) return next;
+    let modifie = false;
+    const idsDeals = new Set(prev.deals.map((d) => d.id));
+    let deals = next.deals;
+    if (next.deals.some((d) => !idsDeals.has(d.id) && !d.auteur)) {
+      deals = next.deals.map((d) => !idsDeals.has(d.id) && !d.auteur ? { ...d, auteur: monEmail } : d);
+      modifie = true;
+    }
+    let entreprises = next.entreprises;
+    if (next.entreprises.some((e) => {
+      const p = prev.entreprises.find((x) => x.id === e.id);
+      return !p || e.activites.some((a) => !p.activites.includes(a) && !a.auteur && !a.appelId);
+    })) {
+      entreprises = next.entreprises.map((e) => {
+        const p = prev.entreprises.find((x) => x.id === e.id);
+        if (p && !e.activites.some((a) => !p.activites.includes(a) && !a.auteur && !a.appelId)) return e;
+        return { ...e, activites: e.activites.map((a) => (!p || !p.activites.includes(a)) && !a.auteur && !a.appelId ? { ...a, auteur: monEmail } : a) };
+      });
+      modifie = true;
+    }
+    return modifie ? { ...next, deals, entreprises } : next;
+  });
   const [chargement, setChargement] = useState(true);        // chargement initial Supabase
   const [baseVide, setBaseVide] = useState(false);          // 1re ouverture → écran d'initialisation
   const [erreurChargement, setErreurChargement] = useState<string | null>(null);
@@ -6656,9 +6712,9 @@ export default function App() {
             {vue === "dashboard" && <VueDashboard etat={etat} onOuvre={ouvrir} />}
             {vue === "entreprises" && <VueEntreprises etat={etat} recherche={recherche} onOuvre={ouvrir} onModifie={modifierEntreprise} />}
             {vue === "contacts" && <VueContacts etat={etat} recherche={recherche} onOuvre={ouvrir} />}
-            {vue === "deals" && <VueDeals etat={etat} recherche={recherche} onOuvre={ouvrir} />}
+            {vue === "deals" && <VueDeals etat={etat} recherche={recherche} onOuvre={ouvrir} monEmail={monEmail} />}
             {vue === "pipeline" && <VuePipeline etat={etat} recherche={recherche} onOuvre={ouvrir} onMove={deplacer} />}
-            {vue === "agenda" && <VueAgenda etat={etat} onOuvre={ouvrir} onAjouter={ajouterActivite} onMajActivite={majActivite} />}
+            {vue === "agenda" && <VueAgenda etat={etat} onOuvre={ouvrir} onAjouter={ajouterActivite} onMajActivite={majActivite} monEmail={monEmail} />}
             {vue === "arrivees" && <VueArrivees arrivees={arrivees} etat={etat} onValider={validerArrivee} onIgnorer={ignorerArrivee} onActualiser={actualiserArrivees} majLe={majArrivees} />}
             {vue === "renouvellements" && <VueRenouvellements etat={etat} onOuvreFiche={ouvrirFiche} onResync={() => syncDepuisSheet(etat)} majEtat={() => etat.entreprises.length} />}
             {vue === "import" && <VueImportQuarantaine etat={etat} onImporter={importerQuarantaine} />}
