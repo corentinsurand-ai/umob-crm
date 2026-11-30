@@ -2927,15 +2927,6 @@ const calibrerTauxVR = (P: number, W: number, payesRef: number, vrRef: number): 
   }
   return (lo + hi) / 2;
 };
-// Colonnes du tableau Renouvellements : affichage au choix (persisté
-// en localStorage « umob_crm_renouv_cols »).
-const COLONNES_RENOUV: { id: string; label: string }[] = [
-  { id: "prio", label: "Prio" }, { id: "client", label: "Client (code EBP)" }, { id: "contact", label: "Contact" },
-  { id: "tel", label: "Téléphone" }, { id: "cp", label: "CP" }, { id: "dossier", label: "Dossier" },
-  { id: "bien", label: "Bien financé" }, { id: "loyers", label: "Loyers" }, { id: "fin", label: "Fin contrat" },
-  { id: "ttc", label: "Loyer TTC" }, { id: "vr", label: "VR dossier" }, { id: "empiler", label: "À empiler" },
-  { id: "etat", label: "État" }, { id: "retour", label: "Retour" },
-];
 const LIBELLE_PRIO_RENOUV: Record<string, string> = {
   "1": "1 · Fenêtre idéale (37-40)", "2": "2 · Fin de contrat approche", "3": "3 · Terme dépassé / imminent",
   "4": "4 · À préparer (34-36)", "5": "5 · Trop tôt", "7": "7 · Non démarré", "8": "8 · Signé : suivi ADV",
@@ -6806,19 +6797,17 @@ function VueArrivees({ arrivees, etat, onValider, onIgnorer, onActualiser, majLe
    aucune création de fiche. Le lien vers une fiche client n'apparaît que si
    le CODE CLIENT EBP du dossier correspond au « Code Sheet: … » des notes
    d'UNE fiche existante — jamais de rattachement par nom. */
-function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: Etat; onOuvreFiche: (f: FicheRef) => void; onResync: () => Promise<{ crees: number; modifies: number; inchanges: number }>; majEtat: () => number }) {
+function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: Etat; onOuvreFiche: (fiche: FicheRef) => void; onResync: () => Promise<{ crees: number; modifies: number; inchanges: number }>; majEtat: () => number }) {
   const [rows, setRows] = useState<LigneRenouv[] | null>(null);
   const [erreur, setErreur] = useState("");
   const [prioF, setPrioF] = useState("all");
   const [q, setQ] = useState("");
   const [maj, setMaj] = useState("");
-  // ── Colonnes affichées : cochées par défaut toutes, choix persisté ──
-  const [colsVis, setColsVis] = useState<Record<string, boolean>>(() => {
-    try { return JSON.parse(localStorage.getItem("umob_crm_renouv_cols") || "{}") as Record<string, boolean> || {}; } catch { return {}; }
-  });
-  const [colsOuvert, setColsOuvert] = useState(false);
-  useEffect(() => { try { localStorage.setItem("umob_crm_renouv_cols", JSON.stringify(colsVis)); } catch { /* localStorage indisponible */ } }, [colsVis]);
-  const aff = (id: string) => colsVis[id] !== false;
+  // ── FILTRES façon Excel : chaque colonne a une liste de valeurs cochées.
+  // filtres[id] = valeurs COCHÉES ; colonne absente du state = tout affiché. ──
+  const [filtres, setFiltres] = useState<Record<string, string[]>>({});
+  const [filtreOuvert, setFiltreOuvert] = useState("");
+  const [qF, setQF] = useState("");
   useEffect(() => {
     let annule = false;
     (async () => {
@@ -6870,6 +6859,31 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
     } finally { setSyncOccupe(false); }
   };
   const eur = (n?: number) => (n === undefined || n === null || Number.isNaN(n) ? "—" : Math.round(n).toLocaleString("fr-FR") + " €");
+  const ficheDe = (r: LigneRenouv): Entreprise | null => {
+    const sn = (r.siren || "").replace(/\D/g, "");
+    const ff = fichesParCode.get((r.code || "").toUpperCase()) || (sn.length >= 9 ? (fichesParSiren.get(sn) || []) : []);
+    return ff.length === 1 ? ff[0] : null;
+  };
+  // Valeur textuelle d'une cellule : c'est ce que compare le filtre de la colonne.
+  const valeurCellule = (id: string, r: LigneRenouv): string => {
+    switch (id) {
+      case "prio": return r.renouv.prio || "?";
+      case "client": { const f = ficheDe(r); return f ? (f.nomCommercial || f.nom) : "client non rattaché"; }
+      case "contact": return r.contact || "—";
+      case "tel": return r.tel || "—";
+      case "cp": return ficheDe(r)?.cp || "—";
+      case "dossier": return r.dossier;
+      case "bien": return r.renouv.bien || "—";
+      case "loyers": return (r.renouv.loyersPayes ?? "?") + "/" + (r.renouv.duree ?? "?");
+      case "fin": return r.fin || "—";
+      case "ttc": return eur(r.renouv.loyerTTC);
+      case "vr": return eur(r.renouv.vr);
+      case "empiler": return eur(r.renouv.empiler);
+      case "etat": return r.renouv.etatDossier || "—";
+      case "retour": return r.renouv.signature ? "✍️ " + r.renouv.signature : (r.renouv.retour || "—");
+      default: return "";
+    }
+  };
   if (erreur) return (
     <div className="rounded-2xl border border-amber-200 bg-amber-50 p-8 text-center">
       <div className="text-4xl">⚠️</div>
@@ -6884,12 +6898,65 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
   const parPrio: Record<string, number> = {};
   for (const r of rows) { const p = r.renouv.prio || "?"; parPrio[p] = (parPrio[p] || 0) + 1; }
   const recherche = q.trim().toLowerCase();
+  // Un dossier passe s'il est dans les valeurs cochées de CHAQUE colonne filtrée
+  // (colonne sans filtre = tout passe ; tout décoché = rien ne passe, comme Excel).
+  const passeFiltres = (r: LigneRenouv): boolean =>
+    Object.entries(filtres).every(([id, sel]) => !sel || sel.includes(valeurCellule(id, r)));
   const liste = rows
     .filter((r) => prioF === "all" || (r.renouv.prio || "?") === prioF)
     .filter((r) => !recherche || [r.code, r.dossier, r.fin || "", r.siren, r.contact || "", r.tel || "", r.renouv.bien || "", r.renouv.etatDossier || ""].join(" ").toLowerCase().includes(recherche))
+    .filter(passeFiltres)
     .sort((a, b) => ((a.renouv.prio || "9") > (b.renouv.prio || "9") ? 1 : (a.renouv.prio || "9") < (b.renouv.prio || "9") ? -1 : (a.renouv.echeancePayes || 0) - (b.renouv.echeancePayes || 0)));
   const chips: [string, string, number][] = [["all", "Tous", rows.length], ...Object.keys(LIBELLE_PRIO_RENOUV).map((p): [string, string, number] => [p, LIBELLE_PRIO_RENOUV[p], parPrio[p] || 0])];
   const sommets = liste.filter((r) => r.renouv.vr !== undefined).reduce((s, r) => s + (r.renouv.vr || 0), 0);
+  // Toutes les valeurs distinctes d'une colonne (triées), pour son dropdown.
+  const valeursUniques = (id: string): string[] => {
+    const s = new Set<string>();
+    for (const r of rows) s.add(valeurCellule(id, r));
+    return [...s].sort((a, b) => a.localeCompare(b, "fr"));
+  };
+  const cocher = (id: string, v: string, coche: boolean) => {
+    const toutes = valeursUniques(id);
+    setFiltres((f) => {
+      const sel = f[id] ? [...f[id]] : [...toutes];
+      const n = coche ? (sel.includes(v) ? sel : [...sel, v]) : sel.filter((x) => x !== v);
+      const o: Record<string, string[]> = {};
+      for (const k of Object.keys(f)) o[k] = f[k];
+      if (n.length >= toutes.length) delete o[id]; else o[id] = n;
+      return o;
+    });
+  };
+  // En-tête + dropdown de filtre. Fonction simple (pas un composant interne) :
+  // sinon React remonterait le champ de recherche à chaque frappe (perte du focus).
+  const thFiltre = (id: string, label: string, droite = false) => (
+    <th className={`px-3 py-2 ${droite ? "text-right" : ""}`}>
+      <div className="relative inline-flex items-center gap-0.5">
+        <span className="whitespace-nowrap">{label}</span>
+        <button onClick={() => { setFiltreOuvert(filtreOuvert === id ? "" : id); setQF(""); }}
+          className={`rounded px-0.5 text-[8px] font-black leading-none hover:text-slate-600 ${filtres[id] ? "text-cyan-600" : "text-slate-300"}`}
+          title="Filtrer les valeurs de cette colonne (comme sur Excel)">▼</button>
+        {filtreOuvert === id && (
+          <div className="absolute left-0 top-full z-30 mt-1 w-56 rounded-xl border border-slate-200 bg-white p-2 text-left normal-case tracking-normal shadow-lg">
+            <div className="mb-1 flex items-center justify-between">
+              <span className="text-[9.5px] font-black uppercase tracking-wider text-slate-400">{label}</span>
+              <button className="text-[10px] font-black text-cyan-700 hover:underline" onClick={() => { const o: Record<string, string[]> = {}; for (const k of Object.keys(filtres)) if (k !== id) o[k] = filtres[k]; setFiltres(o); }}>Tout</button>
+            </div>
+            <input value={qF} onChange={(e) => setQF(e.target.value)} placeholder="Rechercher une valeur…"
+              className="mb-1 w-full rounded-lg border border-slate-200 px-2 py-1 text-[11px] outline-none focus:border-cyan-500" />
+            <div className="max-h-48 overflow-y-auto">
+              {valeursUniques(id).filter((v) => !qF.trim() || v.toLowerCase().includes(qF.trim().toLowerCase())).slice(0, 200).map((v) => (
+                <label key={v} className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 text-[11px] font-bold text-slate-600 hover:bg-slate-50">
+                  <input type="checkbox" checked={filtres[id] ? filtres[id].includes(v) : true} onChange={(e) => cocher(id, v, e.target.checked)} />
+                  <span className="truncate" title={v}>{v}</span>
+                </label>
+              ))}
+            </div>
+            <div className="mt-1 border-t border-slate-100 pt-1 text-[9.5px] font-bold text-slate-400">{filtres[id] ? filtres[id].length + " valeur(s) affichée(s)" : "Toutes les valeurs"}</div>
+          </div>
+        )}
+      </div>
+    </th>
+  );
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -6897,33 +6964,8 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
           <div className="text-[16px] font-black text-slate-800">🔄 Renouvellements</div>
           <div className="text-[11.5px] text-slate-400">{rows.length} dossiers en cours (Sheet « Base contrats », Locam + RTS) — lecture seule, rafraîchie à chaque ouverture{maj && " · ⏱ " + maj}.</div>
         </div>
-        <div className="relative flex items-center gap-2">
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔍 Client, code EBP, dossier, bien…"
-            className="w-64 rounded-xl border border-slate-200 px-3 py-1.5 text-[12px] outline-none focus:border-cyan-500" />
-          <div className="relative">
-            <button onClick={() => setColsOuvert(!colsOuvert)}
-              className="rounded-xl border border-slate-200 px-3 py-1.5 text-[12px] font-bold text-slate-600 hover:border-cyan-500">
-              ⚙️ Colonnes ▾
-            </button>
-            {colsOuvert && (
-              <div className="absolute right-0 z-20 mt-1 w-60 rounded-2xl border border-slate-200 bg-white p-3 shadow-lg">
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Colonnes affichées</span>
-                  <span className="flex gap-2">
-                    <button className="text-[10px] font-black text-cyan-700 hover:underline" onClick={() => setColsVis({})}>Tout</button>
-                    <button className="text-[10px] font-black text-cyan-700 hover:underline" onClick={() => { const o: Record<string, boolean> = {}; for (const c of COLONNES_RENOUV) o[c.id] = false; setColsVis(o); }}>Aucune</button>
-                  </span>
-                </div>
-                {COLONNES_RENOUV.map((c) => (
-                  <label key={c.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-1 py-1 text-[12px] font-bold text-slate-600 hover:bg-slate-50">
-                    <input type="checkbox" checked={aff(c.id)} onChange={() => setColsVis({ ...colsVis, [c.id]: !aff(c.id) })} />
-                    {c.label}
-                  </label>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔍 Client, code EBP, dossier, bien…"
+          className="w-64 rounded-xl border border-slate-200 px-3 py-1.5 text-[12px] outline-none focus:border-cyan-500" />
       </div>
       {/* 🏥 Diagnostic + resynchro manuelle : le rattachement des dossiers
           dépend des fiches qui portent un code client EBP en notes. */}
@@ -6951,15 +6993,21 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
           💶 VR cumulée des {liste.filter((r) => r.renouv.vr !== undefined).length} dossiers affichés : <span className="text-slate-800">{Math.round(sommets).toLocaleString("fr-FR")} € HT</span>
         </div>
       )}
+      {Object.keys(filtres).length > 0 && (
+        <div className="flex items-center gap-2 rounded-2xl border border-cyan-200 bg-cyan-50 px-4 py-2 text-[11.5px] font-bold text-cyan-800">
+          🎚 {Object.keys(filtres).length} filtre(s) actif(s) — {liste.length} dossier(s) affiché(s)
+          <button className="ml-auto rounded-lg bg-white px-2 py-1 text-[11px] font-black text-cyan-700 hover:bg-cyan-100" onClick={() => setFiltres({})}>✕ Réinitialiser les filtres</button>
+        </div>
+      )}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="max-h-[calc(100vh-320px)] overflow-y-auto">
           <table className="w-full text-left text-[11.5px]">
             <thead className="sticky top-0 bg-slate-50 text-[9.5px] font-black uppercase tracking-wider text-slate-400">
               <tr>
-                {aff("prio") && <th className="px-3 py-2">Prio</th>}{aff("client") && <th className="px-3 py-2">Client (code EBP)</th>}{aff("contact") && <th className="px-3 py-2">Contact</th>}{aff("tel") && <th className="px-3 py-2 whitespace-nowrap">Téléphone</th>}{aff("cp") && <th className="px-3 py-2">CP</th>}{aff("dossier") && <th className="px-3 py-2">Dossier</th>}
-                {aff("bien") && <th className="px-3 py-2">Bien financé</th>}{aff("loyers") && <th className="px-3 py-2 whitespace-nowrap">Loyers</th>}{aff("fin") && <th className="px-3 py-2 whitespace-nowrap">Fin contrat</th>}
-                {aff("ttc") && <th className="px-3 py-2 text-right">Loyer TTC</th>}{aff("vr") && <th className="px-3 py-2 text-right">VR dossier</th>}
-                {aff("empiler") && <th className="px-3 py-2 text-right">À empiler</th>}{aff("etat") && <th className="px-3 py-2">État</th>}{aff("retour") && <th className="px-3 py-2">Retour</th>}
+                {thFiltre("prio", "Prio")}{thFiltre("client", "Client (code EBP)")}{thFiltre("contact", "Contact")}{thFiltre("tel", "Téléphone")}{thFiltre("cp", "CP")}{thFiltre("dossier", "Dossier")}
+                {thFiltre("bien", "Bien financé")}{thFiltre("loyers", "Loyers")}{thFiltre("fin", "Fin contrat")}
+                {thFiltre("ttc", "Loyer TTC", true)}{thFiltre("vr", "VR dossier", true)}
+                {thFiltre("empiler", "À empiler", true)}{thFiltre("etat", "État")}{thFiltre("retour", "Retour")}
               </tr>
             </thead>
             <tbody>
@@ -6969,30 +7017,28 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
                 const fiche = fiches.length === 1 ? fiches[0] : null;
                 return (
                   <tr key={r.dossier + r.code} className="border-t border-slate-100 hover:bg-slate-50/60">
-                    {aff("prio") && <td className="px-3 py-1.5"><PrioBadgeRenouv r={r.renouv} /></td>}
-                    {aff("client") && (
+                    <td className="px-3 py-1.5"><PrioBadgeRenouv r={r.renouv} /></td>
                     <td className="px-3 py-1.5 font-bold text-slate-700">
                       {fiche
                         ? <button className="text-left text-cyan-700 hover:underline" title="Ouvrir la fiche (rattachement par code client EBP)" onClick={() => onOuvreFiche({ type: "entreprise", id: fiche.id })}>{fiche.nomCommercial || fiche.nom} <span className="font-mono text-[9.5px] text-slate-400">↗</span></button>
                         : <span title={fiches.length > 1 ? fiches.length + " fiches partagent ce code EBP — ouvre-les via la recherche" : "Aucune fiche avec ce code client EBP en notes — aucun rattachement par nom"}>
                             <span className="text-slate-500">client non rattaché</span>{" "}<span className="font-mono text-[10px] text-slate-400">{r.code}</span>{fiches.length > 1 ? <span className="ml-1 rounded-full bg-amber-100 px-1.5 text-[9px] font-black text-amber-700">{fiches.length} fiches</span> : null}
                           </span>}
-                    </td>)}
-                    {aff("contact") && <td className="max-w-[150px] truncate px-3 py-1.5 text-slate-600" title={r.contact}>{r.contact || "—"}</td>
-                    {aff("tel") && <td className="whitespace-nowrap px-3 py-1.5 text-slate-600">{r.tel ? <a href={"tel:" + r.tel.replace(/\s/g, "")} className="text-cyan-700 hover:underline">{r.tel}</a> : "—"}</td>}
-                    {aff("cp") && <td className="whitespace-nowrap px-3 py-1.5 text-slate-600">{fiche?.cp ? <span className="font-mono text-[10.5px]">{fiche.cp}</span> : <span className="text-slate-300" title="Pas de code postal : dossier non rattaché à une fiche, ou CP absent de la fiche (le Sheet Base contrats n'a pas de colonne CP)">—</span>}</td>}
-                    {aff("dossier") && <td className="px-3 py-1.5 font-mono text-[10.5px] text-cyan-700">{r.dossier}</td>}
-                    {aff("bien") && <td className="max-w-[220px] truncate px-3 py-1.5 text-slate-500" title={r.renouv.bien}>{r.renouv.bien || "—"}</td>}
-                    {aff("loyers") && <td className="whitespace-nowrap px-3 py-1.5 text-slate-500">{r.renouv.loyersPayes ?? "?"}/{r.renouv.duree ?? "?"}</td>}
-                    {aff("fin") && <td className="whitespace-nowrap px-3 py-1.5 text-slate-600">{r.fin || "—"}</td>}
-                    {aff("ttc") && <td className="whitespace-nowrap px-3 py-1.5 text-right text-slate-600">{eur(r.renouv.loyerTTC)}</td>}
-                    {aff("vr") && <td className="whitespace-nowrap px-3 py-1.5 text-right font-black text-slate-700">{eur(r.renouv.vr)}</td>}
-                    {aff("empiler") && <td className={`whitespace-nowrap px-3 py-1.5 text-right font-bold ${(r.renouv.empiler ?? 0) < 0 ? "text-emerald-600" : "text-slate-600"}`}>{eur(r.renouv.empiler)}</td>}
-                    {aff("etat") && <td className="whitespace-nowrap px-3 py-1.5"><span className={`rounded-full px-2 py-0.5 text-[9.5px] font-bold ${(r.renouv.etatDossier || "").toLowerCase().includes("sain") ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>{r.renouv.etatDossier || "—"}</span></td>}
-                    {aff("retour") && (
+                    </td>
+                    <td className="max-w-[150px] truncate px-3 py-1.5 text-slate-600" title={r.contact}>{r.contact || "—"}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5 text-slate-600">{r.tel ? <a href={"tel:" + r.tel.replace(/\s/g, "")} className="text-cyan-700 hover:underline">{r.tel}</a> : "—"}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5 text-slate-600">{fiche?.cp ? <span className="font-mono text-[10.5px]">{fiche.cp}</span> : <span className="text-slate-300" title="Pas de code postal : dossier non rattaché à une fiche, ou CP absent de la fiche (le Sheet Base contrats n'a pas de colonne CP)">—</span>}</td>
+                    <td className="px-3 py-1.5 font-mono text-[10.5px] text-cyan-700">{r.dossier}</td>
+                    <td className="max-w-[220px] truncate px-3 py-1.5 text-slate-500" title={r.renouv.bien}>{r.renouv.bien || "—"}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5 text-slate-500">{r.renouv.loyersPayes ?? "?"}/{r.renouv.duree ?? "?"}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5 text-slate-600">{r.fin || "—"}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5 text-right text-slate-600">{eur(r.renouv.loyerTTC)}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5 text-right font-black text-slate-700">{eur(r.renouv.vr)}</td>
+                    <td className={`whitespace-nowrap px-3 py-1.5 text-right font-bold ${(r.renouv.empiler ?? 0) < 0 ? "text-emerald-600" : "text-slate-600"}`}>{eur(r.renouv.empiler)}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5"><span className={`rounded-full px-2 py-0.5 text-[9.5px] font-bold ${(r.renouv.etatDossier || "").toLowerCase().includes("sain") ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>{r.renouv.etatDossier || "—"}</span></td>
                     <td className="max-w-[140px] truncate px-3 py-1.5 text-slate-500" title={(r.renouv.retour || "") + (r.renouv.signature ? " · signé le " + r.renouv.signature : "")}>
                       {r.renouv.signature ? "✍️ " + r.renouv.signature : (r.renouv.retour || "—")}
-                    </td>)}
+                    </td>
                   </tr>
                 );
               })}
@@ -7003,6 +7049,9 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
       </div>
     </div>
   );
+}
+
+
 }
 
 
