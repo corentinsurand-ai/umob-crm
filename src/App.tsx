@@ -6870,7 +6870,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
   const recherche = q.trim().toLowerCase();
   const liste = rows
     .filter((r) => prioF === "all" || (r.renouv.prio || "?") === prioF)
-    .filter((r) => !recherche || [r.code, r.dossier, r.siren, r.renouv.bien || "", r.renouv.etatDossier || ""].join(" ").toLowerCase().includes(recherche))
+    .filter((r) => !recherche || [r.code, r.dossier, r.siren, r.contact || "", r.tel || "", r.renouv.bien || "", r.renouv.etatDossier || ""].join(" ").toLowerCase().includes(recherche))
     .sort((a, b) => ((a.renouv.prio || "9") > (b.renouv.prio || "9") ? 1 : (a.renouv.prio || "9") < (b.renouv.prio || "9") ? -1 : (a.renouv.echeancePayes || 0) - (b.renouv.echeancePayes || 0)));
   const chips: [string, string, number][] = [["all", "Tous", rows.length], ...Object.keys(LIBELLE_PRIO_RENOUV).map((p): [string, string, number] => [p, LIBELLE_PRIO_RENOUV[p], parPrio[p] || 0])];
   const sommets = liste.filter((r) => r.renouv.vr !== undefined).reduce((s, r) => s + (r.renouv.vr || 0), 0);
@@ -6915,7 +6915,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
           <table className="w-full text-left text-[11.5px]">
             <thead className="sticky top-0 bg-slate-50 text-[9.5px] font-black uppercase tracking-wider text-slate-400">
               <tr>
-                <th className="px-3 py-2">Prio</th><th className="px-3 py-2">Client (code EBP)</th><th className="px-3 py-2">Dossier</th>
+                <th className="px-3 py-2">Prio</th><th className="px-3 py-2">Client (code EBP)</th><th className="px-3 py-2">Contact</th><th className="px-3 py-2 whitespace-nowrap">Téléphone</th><th className="px-3 py-2">Dossier</th>
                 <th className="px-3 py-2">Bien financé</th><th className="px-3 py-2 whitespace-nowrap">Loyers</th>
                 <th className="px-3 py-2 text-right">Loyer TTC</th><th className="px-3 py-2 text-right">VR dossier</th>
                 <th className="px-3 py-2 text-right">À empiler</th><th className="px-3 py-2">État</th><th className="px-3 py-2">Retour</th>
@@ -6936,6 +6936,8 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
                             <span className="text-slate-500">client non rattaché</span>{" "}<span className="font-mono text-[10px] text-slate-400">{r.code}</span>{fiches.length > 1 ? <span className="ml-1 rounded-full bg-amber-100 px-1.5 text-[9px] font-black text-amber-700">{fiches.length} fiches</span> : null}
                           </span>}
                     </td>
+                    <td className="max-w-[150px] truncate px-3 py-1.5 text-slate-600" title={r.contact}>{r.contact || "—"}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5 text-slate-600">{r.tel ? <a href={"tel:" + r.tel.replace(/\s/g, "")} className="text-cyan-700 hover:underline">{r.tel}</a> : "—"}</td>
                     <td className="px-3 py-1.5 font-mono text-[10.5px] text-cyan-700">{r.dossier}</td>
                     <td className="max-w-[220px] truncate px-3 py-1.5 text-slate-500" title={r.renouv.bien}>{r.renouv.bien || "—"}</td>
                     <td className="whitespace-nowrap px-3 py-1.5 text-slate-500">{r.renouv.loyersPayes ?? "?"}/{r.renouv.duree ?? "?"}</td>
