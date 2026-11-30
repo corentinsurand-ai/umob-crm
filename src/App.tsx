@@ -2237,6 +2237,11 @@ const valDate = (s: string, iso?: string) => {
 // Tri « plus récent en haut » : date (AAAAMMJJ) décroissante, puis départage
 // par l'heure (hh:mm, comparaison lexicale suffisante) pour les activités
 // du MÊME jour — sans ça, elles restaient dans l'ordre de création.
+// Nom lisible du créateur d'une action depuis son email (champ auteur,
+// attribué automatiquement à la création : nicolas.surand@umob.fr -> Nicolas Surand).
+const nomAuteur = (email: string) =>
+  email.split("@")[0].split(/[._-]/).map((m) => m ? m[0].toUpperCase() + m.slice(1) : "").join(" ").trim();
+
 const triRecentes = (a: Activite, b: Activite) =>
   valDate(b.date, b.dateISO) - valDate(a.date, a.dateISO) ||
   (b.heure || "").localeCompare(a.heure || "");
@@ -2391,6 +2396,8 @@ function Chronologie({ events, onOuvre, contacts, deals, onSupprimer, onMaj, onO
               )}
               <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
                 <span className="font-bold">{(ev.dateISO || ev.date) + ((ev.heure || (/^\d{1,2}:\d{2}$/.test(ev.date || "") ? ev.date : "")) ? " · " + (ev.heure || (/^\d{1,2}:\d{2}$/.test(ev.date || "") ? ev.date : "")) : "")}</span>
+                {/* Qui a fait l'action : créateur attribué automatiquement (badge, email au survol). */}
+                {!!ev.auteur && <span className="font-bold text-slate-500" title={ev.auteur}>👤 {nomAuteur(ev.auteur)}</span>}
                 {/* Badge d'échéance pour les tâches et réunions planifiées. */}
                 {ev.echeance && <Badge texte={`échéance ${ev.echeance}${ev.heureEche ? " · " + ev.heureEche : ""}`} couleur={meta.couleur} />}
                 {/* Lien vers le contact rattaché à l'activité (ouvre la modale). */}
@@ -5407,11 +5414,7 @@ function VueDeals({ etat, recherche, onOuvre, monEmail }: { etat: Etat; recherch
   // est le créateur (champ auteur, attribué automatiquement à la création).
   const [mesDeals, setMesDeals] = useState(false);
   // Nom lisible du créateur depuis son email (« nicolas.surand@… » → « Nicolas Surand »).
-  const qui = (d: Deal) => {
-    const r = d.auteur || "";
-    if (!r) return "—";
-    return r.split("@")[0].split(/[._-]/).map((m) => m ? m[0].toUpperCase() + m.slice(1) : "").join(" ").trim();
-  };
+  const qui = (d: Deal) => d.auteur ? nomAuteur(d.auteur) : "—";
   const q = recherche.toLowerCase().trim();
   // Une prochaine action est « en retard » si son échéance est passée et
   // qu'elle n'est pas marquée faite (même logique que l'agenda).
