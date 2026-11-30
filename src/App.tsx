@@ -2842,13 +2842,15 @@ const lireContratsBase = async (): Promise<string[][]> => {
   return toutes;
 };
 
-// Extrait {y,m} d'une date (« 30/11/2026 », « 2026-11-30 00:00:00 »…).
-const lireDateSheetContrats = (s: string): { y: number; m: number } | null => {
+// Extrait {y,m,j} d'une date (« 30/11/2026 », « 2026-11-30 00:00:00 »…).
+// j (jour) est facultatif : utilisé par le simulateur pour le vrai jour
+// d'échéance ; les autres usages (nb de mois entre dates) n'en ont pas besoin.
+const lireDateSheetContrats = (s: string): { y: number; m: number; j?: number } | null => {
   const t = (s || "").trim();
   let m = t.match(/(\d{4})-(\d{2})-(\d{2})/);
-  if (m) return { y: +m[1], m: +m[2] };
+  if (m) return { y: +m[1], m: +m[2], j: +m[3] };
   m = t.match(/(\d{2})\/(\d{2})\/(\d{4})/);
-  if (m) return { y: +m[3], m: +m[2] };
+  if (m) return { y: +m[3], m: +m[2], j: +m[1] };
   return null;
 };
 // Date ISO « 2023-11-10 » pour le simulateur : on garde le VRAI jour du 1er
@@ -2857,7 +2859,7 @@ const lireDateSheetContrats = (s: string): { y: number; m: number } | null => {
 // toutes au 1er du mois même quand le client paie le 10.)
 const isoDepuisDate = (s: string): string | undefined => {
   const d = lireDateSheetContrats(s);
-  return d ? d.y + "-" + String(d.m).padStart(2, "0") + "-" + String(d.j).padStart(2, "0") : undefined;
+  return d ? d.y + "-" + String(d.m).padStart(2, "0") + "-" + String(d.j ?? 1).padStart(2, "0") : undefined;
 };
 // Nombre du Sheet gviz : « 1 652 », « 8 337,95 », « 10,26% » (espaces fines,
 // virgule décimale). Sans nettoyage, parseFloat lirait « 1 » et « 8 » !
