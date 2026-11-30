@@ -2947,12 +2947,15 @@ const parserContratsBase = (lignes: string[][]): LigneRenouv[] => {
   return out;
 };
 
-/* ── SIMULATEUR VR — même formule que le Sheet « Base contrats U'MOB » :
-   VR = capital financé net × (1+i)^D − loyer financier × (1+i) × ((1+i)^D − 1)/i,
-   avec D = loyers payés à l'échéance − 1 (1er loyer majoré, payé à la
-   signature). Le taux mensuel i est CALIBRÉ sur la VR de référence du Sheet
-   (reproduction exacte au point de départ, même courbe ensuite). À empiler =
-   VR − reprise ; payés >= durée → contrat soldé. ── */
+/* ── SIMULATEUR VR — table LINÉAIRE du financier (barème Locam/RTS) :
+   la VR baisse d'un montant FIXE chaque mois jusqu'à ~0 au terme du contrat.
+   Pente = VR de référence ÷ mois restants à la référence (ex. Locam 1782427 :
+   VR 3 367 € à 37/49 → −280,58 €/mois → VR à 39 payés = 2 806 € → à empiler
+   1 406 € = 2 806 − reprise 1 400). Reproduction EXACTE de la VR du Sheet au
+   point de référence pour tous les dossiers. Repli si VR inconnue : formule
+   capital VR = capital × (1+i)^D − loyer financier × (1+i) × ((1+i)^D − 1)/i,
+   taux calibré ou taux du contrat. À empiler = VR − reprise ; payés >= durée →
+   contrat soldé. ── */
 const vrSimulee = (P: number, W: number, i: number, payes: number): number => {
   const D = Math.max(0, payes - 1);
   const a = Math.pow(1 + i, D);
@@ -3000,6 +3003,10 @@ function DetailRenouv({ r }: { r: RenouvData }) {
   const eur = (n?: number) => (n === undefined || n === null || Number.isNaN(n) ? "—" : Math.round(n).toLocaleString("fr-FR") + " € HT");
   const duree = r.duree || 49;
   const soldé = payes >= duree;
+  const payesRef = r.echeancePayes || r.loyersPayes || 1;
+  // Table linéaire du financier : VR(payes) = VR de référence − pente × mois
+  // écoulés depuis la référence, pente = VR réf ÷ mois restants (→ ~0 au terme).
+  const penteVR = (r.vr !== undefined && r.vr !== null && duree > payesRef) ? r.vr / (duree - payesRef) : undefined;
   // Taux du simulateur : calibration sur la VR de référence du Sheet, SAUF
   // si elle déraille (taux implicite aberrant : contrat jeune avec VR ~ capital,
   // dossier non démarré, VR du Sheet hors de la courbe). Dans ces cas on
@@ -3015,7 +3022,9 @@ function DetailRenouv({ r }: { r: RenouvData }) {
   } else if (iSheet === undefined && taux > 0.02) {
     noteTaux = "peu fiable";
   }
-  const vrSim = soldé ? 0 : vrSimulee(r.capitalNet || 0, r.loyerFin || 0, taux, payes);
+  const vrSim = soldé ? 0
+    : penteVR !== undefined ? Math.max(0, (r.vr as number) - (payes - payesRef) * penteVR)
+    : vrSimulee(r.capitalNet || 0, r.loyerFin || 0, taux, payes);
   const vrScootSim = (r.scooters || 1) > 0 ? vrSim / (r.scooters || 1) : vrSim;
   const empilerSim = vrSim - (r.reprise || 0);
   const dateEch = () => {
@@ -3031,7 +3040,7 @@ function DetailRenouv({ r }: { r: RenouvData }) {
     const n = new Date(Date.UTC(yC, mC, Math.min(d.getUTCDate(), finMois)));
     return n.toLocaleDateString("fr-FR", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" });
   };
-  const reference = r.echeancePayes || r.loyersPayes || 1;
+  const reference = payesRef;
   const Ligne = ({ l, v, c }: { l: string; v: React.ReactNode; c?: string }) => (
     <div className="border-b border-slate-50 py-1 last:border-0">
       <div className="text-[9px] font-bold uppercase tracking-[0.08em] text-slate-400">{l}</div>
