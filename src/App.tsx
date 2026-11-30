@@ -2945,7 +2945,7 @@ const COULEUR_PRIO_RENOUV: Record<string, string> = {
 function PrioBadgeRenouv({ r }: { r: RenouvData }) {
   if (!r.prio) return null;
   return (
-    <span className={`rounded-md px-1.5 py-0.5 text-[9.5px] font-black ring-1 ring-inset ${COULEUR_PRIO_RENOUV[r.prio] || COULEUR_PRIO_RENOUV["5"]}`}
+    <span className={`rounded-md px-1.5 py-0.5 text-[9.5px] font-black whitespace-nowrap shrink-0 ring-1 ring-inset ${COULEUR_PRIO_RENOUV[r.prio] || COULEUR_PRIO_RENOUV["5"]}`}
       title="Priorité de renouvellement (Sheet Base contrats)">
       🔄 {LIBELLE_PRIO_RENOUV[r.prio] || r.prio}
     </span>
@@ -2976,7 +2976,7 @@ function DetailRenouv({ r }: { r: RenouvData }) {
   const Ligne = ({ l, v, c }: { l: string; v: React.ReactNode; c?: string }) => (
     <div className="border-b border-slate-50 py-1 last:border-0">
       <div className="text-[9px] font-bold uppercase tracking-[0.08em] text-slate-400">{l}</div>
-      <div className={"text-[11.5px] font-semibold " + (c || "text-slate-700")}>{v}</div>
+      <div className={"text-[11.5px] font-semibold break-words min-w-0 " + (c || "text-slate-700")}>{v}</div>
     </div>
   );
   return (
@@ -2985,7 +2985,7 @@ function DetailRenouv({ r }: { r: RenouvData }) {
         {ouvert ? "▾ Masquer le détail renouvellement (Base contrats)" : "▸ Détail renouvellement (Base contrats)"}
       </button>
       {ouvert && (
-        <div className="mt-1.5 rounded-xl bg-slate-50/80 p-2.5">
+        <div className="mt-1.5 min-w-0 overflow-hidden rounded-xl bg-slate-50/80 p-2.5">
           <div className="grid grid-cols-2 gap-x-3">
             <Ligne l="Bien financé" v={r.bien || "—"} />
             <Ligne l="Loyers payés" v={(r.loyersPayes ?? "—") + " / " + (r.duree || "—")} />
@@ -3000,7 +3000,7 @@ function DetailRenouv({ r }: { r: RenouvData }) {
           {r.capitalNet !== undefined && r.loyerFin !== undefined && (
             <div className="mt-2 rounded-xl border border-cyan-200 bg-cyan-50/60 p-2.5">
               <div className="mb-1.5 flex items-center justify-between gap-2">
-                <span className="text-[9.5px] font-black uppercase tracking-wider text-cyan-700">🧮 Simulateur VR (comme le Sheet)</span>
+                <span className="text-[9.5px] font-black uppercase tracking-wider text-cyan-700 min-w-0 truncate">🧮 Simulateur VR (comme le Sheet)</span>
                 {payes !== reference && (
                   <button onClick={() => setPayes(reference)} className="rounded-lg bg-white px-2 py-0.5 text-[9px] font-bold text-cyan-700 ring-1 ring-cyan-200 hover:bg-cyan-100">↺ Réinitialiser</button>
                 )}
@@ -3761,8 +3761,8 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
                   )}
                   {(e.contrats || []).map((k, i) => (
                     <div key={i} className="rounded-xl border border-slate-200/70 border-l-4 border-l-cyan-400 bg-white p-3 shadow-sm transition hover:-translate-y-px hover:shadow-md">
-                      <div className="mb-1 flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-black text-slate-500">{k.num ? k.num + (k.libelle ? " - " + k.libelle : "") : "Contrat " + (i + 1)}{k.etat ? " · " + k.etat : ""}</span>
+                      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                        <span className="min-w-0 text-[11px] font-black text-slate-500">{k.num ? k.num + (k.libelle ? " - " + k.libelle : "") : "Contrat " + (i + 1)}{k.etat ? " · " + k.etat : ""}</span>
                         <span className="flex shrink-0 items-center gap-1.5">
                           {k.renouv && <PrioBadgeRenouv r={k.renouv} />}
                           {k.locam && (/^\d/.test(k.locam.trim())
