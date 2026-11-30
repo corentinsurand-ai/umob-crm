@@ -5916,6 +5916,20 @@ export default function App() {
       .then((d) => {
         if (d) {
           const etatCharge = normaliser(d as Etat);
+          // ── MIGRATION UNIQUE (jouée une seule fois) : tout ce qui existait
+          // AVANT l'attribution au créateur (deals, actions faites et à
+          // faire) est attribué à Corentin. Marqueur `migAuteur` persisté
+          // dans l'état pour ne jamais rejouer la migration (les objets créés
+          // par d'autres comptes ou le webhook ne seront jamais touchés).
+          if (!(etatCharge as any).migAuteur) {
+            const MIG_AUTEUR = "corentin.surand@umob.fr";
+            etatCharge.deals = etatCharge.deals.map((x) => x.auteur ? x : { ...x, auteur: MIG_AUTEUR });
+            etatCharge.entreprises = etatCharge.entreprises.map((e) =>
+              e.activites.some((x) => !x.auteur)
+                ? { ...e, activites: e.activites.map((x) => x.auteur ? x : { ...x, auteur: MIG_AUTEUR }) }
+                : e);
+            (etatCharge as any).migAuteur = true;
+          }
           setEtat(etatCharge);
           setEtatGlobal = setEtat;
           syncDepuisSheet(etatCharge).then((r) => console.log("SYNC SHEET AUTO résultat:", r));
