@@ -2833,7 +2833,7 @@ const numSheetContrats = (s: string): number | undefined => {
 // Parse l'onglet Renouvellements : une entrée par n° de dossier (Locam ou
 // RTS). Le gviz ne renvoie PAS la ligne d'en-têtes : index FIXES vérifiés,
 // avec détection des en-têtes en secours si le format gviz change un jour.
-interface LigneRenouv { code: string; siren: string; dossier: string; tel: string; contact: string; email: string; renouv: RenouvData }
+interface LigneRenouv { code: string; siren: string; dossier: string; fin: string; tel: string; contact: string; email: string; renouv: RenouvData }
 // Positions des colonnes de l'onglet Renouvellements, dans l'ordre du Sheet.
 // Le gviz de cet onglet NE RENVOIE PAS la ligne d'en-têtes (la ligne 1 du
 // Sheet est une note fusionnée) : on utilise ces index FIXES, vérifiés sur le
@@ -2841,7 +2841,7 @@ interface LigneRenouv { code: string; siren: string; dossier: string; tel: strin
 // prend le dessus.
 const FIXES_RENOUV: Record<string, number> = {
   "Priorite": 0, "Etat du dossier": 1, "Code client EBP": 3, "N° dossier (financeur)": 4,
-  "Debut du contrat (1er loyer)": 5, "Loyers payes": 7, "Duree du contrat": 8, "Bien finance": 12,
+  "Debut du contrat (1er loyer)": 5, "Fin du contrat": 6, "Loyers payes": 7, "Duree du contrat": 8, "Bien finance": 12,
   "Dernier loyer paye le": 17, "Echeance payee souhaitee (a saisir)": 18, "VR dossier HT": 19,
   "VR / scooter HT": 20, "A empiler du dossier HT": 21, "Statut du retour": 23, "Date de signature": 25,
   "SIREN": 38, "Fiabilite de la VR": 42, "Loyer mensuel TTC": 45, "Scooters": 46,
@@ -2864,7 +2864,7 @@ const parserContratsBase = (lignes: string[][]): LigneRenouv[] => {
     cEmp = col("A empiler du dossier HT"), cFiab = col("Fiabilite de la VR"), cRetour = col("Statut du retour"),
     cSign = col("Date de signature"), cDer = col("Dernier loyer paye le"), cEch = col("Echeance payee souhaitee (a saisir)"),
     cCap = col("Capital finance net (P)"), cW = col("Loyer financier HT (W)"), cBatt = col("Batt. supp."),
-    cDebut = col("Debut du contrat (1er loyer)"), cTelR = col("Telephone"), cContactR = col("Contact"), cMailR = col("E-mail");
+    cDebut = col("Debut du contrat (1er loyer)"), cFin = col("Fin du contrat"), cTelR = col("Telephone"), cContactR = col("Contact"), cMailR = col("E-mail");
   if (cDossier < 0 || cCode < 0) return [];
   const out: LigneRenouv[] = [];
   for (const l of lignes.slice(debutData)) {
@@ -2884,7 +2884,7 @@ const parserContratsBase = (lignes: string[][]): LigneRenouv[] => {
       : payes;
     const prioBrute = g(l, cPrio); // « 1 - Fenêtre idéale (37-40) » → « 1 »
     out.push({
-      code: g(l, cCode), siren: g(l, cSiren), dossier,
+      code: g(l, cCode), siren: g(l, cSiren), dossier, fin: g(l, cFin),
       tel: g(l, cTelR), contact: g(l, cContactR), email: g(l, cMailR),
       renouv: {
         bien: g(l, cBien) || undefined,
@@ -6870,7 +6870,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
   const recherche = q.trim().toLowerCase();
   const liste = rows
     .filter((r) => prioF === "all" || (r.renouv.prio || "?") === prioF)
-    .filter((r) => !recherche || [r.code, r.dossier, r.siren, r.contact || "", r.tel || "", r.renouv.bien || "", r.renouv.etatDossier || ""].join(" ").toLowerCase().includes(recherche))
+    .filter((r) => !recherche || [r.code, r.dossier, r.fin || "", r.siren, r.contact || "", r.tel || "", r.renouv.bien || "", r.renouv.etatDossier || ""].join(" ").toLowerCase().includes(recherche))
     .sort((a, b) => ((a.renouv.prio || "9") > (b.renouv.prio || "9") ? 1 : (a.renouv.prio || "9") < (b.renouv.prio || "9") ? -1 : (a.renouv.echeancePayes || 0) - (b.renouv.echeancePayes || 0)));
   const chips: [string, string, number][] = [["all", "Tous", rows.length], ...Object.keys(LIBELLE_PRIO_RENOUV).map((p): [string, string, number] => [p, LIBELLE_PRIO_RENOUV[p], parPrio[p] || 0])];
   const sommets = liste.filter((r) => r.renouv.vr !== undefined).reduce((s, r) => s + (r.renouv.vr || 0), 0);
@@ -6916,7 +6916,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
             <thead className="sticky top-0 bg-slate-50 text-[9.5px] font-black uppercase tracking-wider text-slate-400">
               <tr>
                 <th className="px-3 py-2">Prio</th><th className="px-3 py-2">Client (code EBP)</th><th className="px-3 py-2">Contact</th><th className="px-3 py-2 whitespace-nowrap">Téléphone</th><th className="px-3 py-2">CP</th><th className="px-3 py-2">Dossier</th>
-                <th className="px-3 py-2">Bien financé</th><th className="px-3 py-2 whitespace-nowrap">Loyers</th>
+                <th className="px-3 py-2">Bien financé</th><th className="px-3 py-2 whitespace-nowrap">Loyers</th><th className="px-3 py-2 whitespace-nowrap">Fin contrat</th>
                 <th className="px-3 py-2 text-right">Loyer TTC</th><th className="px-3 py-2 text-right">VR dossier</th>
                 <th className="px-3 py-2 text-right">À empiler</th><th className="px-3 py-2">État</th><th className="px-3 py-2">Retour</th>
               </tr>
@@ -6942,6 +6942,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
                     <td className="px-3 py-1.5 font-mono text-[10.5px] text-cyan-700">{r.dossier}</td>
                     <td className="max-w-[220px] truncate px-3 py-1.5 text-slate-500" title={r.renouv.bien}>{r.renouv.bien || "—"}</td>
                     <td className="whitespace-nowrap px-3 py-1.5 text-slate-500">{r.renouv.loyersPayes ?? "?"}/{r.renouv.duree ?? "?"}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5 text-slate-600">{r.fin || "—"}</td>
                     <td className="whitespace-nowrap px-3 py-1.5 text-right text-slate-600">{eur(r.renouv.loyerTTC)}</td>
                     <td className="whitespace-nowrap px-3 py-1.5 text-right font-black text-slate-700">{eur(r.renouv.vr)}</td>
                     <td className={`whitespace-nowrap px-3 py-1.5 text-right font-bold ${(r.renouv.empiler ?? 0) < 0 ? "text-emerald-600" : "text-slate-600"}`}>{eur(r.renouv.empiler)}</td>
