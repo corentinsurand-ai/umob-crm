@@ -5844,14 +5844,23 @@ export default function App() {
       modifie = true;
     }
     let entreprises = next.entreprises;
-    if (next.entreprises.some((e) => {
-      const p = prev.entreprises.find((x) => x.id === e.id);
-      return !p || e.activites.some((a) => !p.activites.includes(a) && !a.auteur && !a.appelId);
-    })) {
+    // Index O(1) de l'état précédent : l'ancien code faisait une recherche
+    // linéaire PAR entreprise (~14 700 fiches → ~200 millions de comparaisons
+    // à chaque frappe). Ici une Map id → fiche + un Set de références
+    // d'activités : coût linéaire, imperceptible.
+    const prevParId = new Map(prev.entreprises.map((e) => [e.id, e]));
+    const actAAttribuer = (e: Entreprise, p: Entreprise | undefined): boolean => {
+      if (!p) return e.activites.length > 0; // nouvelle fiche
+      if (e === p) return false;             // objet intact (référence identique)
+      const refs = new Set(p.activites);
+      return e.activites.some((a) => !refs.has(a) && !a.auteur && !a.appelId);
+    };
+    if (next.entreprises.some((e) => actAAttribuer(e, prevParId.get(e.id)))) {
       entreprises = next.entreprises.map((e) => {
-        const p = prev.entreprises.find((x) => x.id === e.id);
-        if (p && !e.activites.some((a) => !p.activites.includes(a) && !a.auteur && !a.appelId)) return e;
-        return { ...e, activites: e.activites.map((a) => (!p || !p.activites.includes(a)) && !a.auteur && !a.appelId ? { ...a, auteur: monEmail } : a) };
+        const p = prevParId.get(e.id);
+        if (!actAAttribuer(e, p)) return e;
+        const refs = new Set(p ? p.activites : []);
+        return { ...e, activites: e.activites.map((a) => !refs.has(a) && !a.auteur && !a.appelId ? { ...a, auteur: monEmail } : a) };
       });
       modifie = true;
     }
