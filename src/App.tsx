@@ -3086,7 +3086,6 @@ function SyncContratsBase({ ent, contacts, onModifie, onAjoutContact }: { ent: E
       if (!miens.length) { setSt("aucun"); return; }
       const cs = (ent.contrats || []).map((k) => ({ ...k }));
       let change = false;
-      const rapproches = new Set<LigneRenouv>();
       for (const r of miens) {
         const doss = dig(r.dossier);
         if (doss.length < 2) continue;
@@ -3097,20 +3096,8 @@ function SyncContratsBase({ ent, contacts, onModifie, onAjoutContact }: { ent: E
         const k = cands.length === 1 ? cands[0]
           : cands.length > 1 ? cands.find((x) => pref(x.locam) === pref(r.dossier))
           : undefined;
-        if (k) rapproches.add(r);
         if (!k) continue; /* n° de dossier inconnu ou ambigu sur cette fiche → on ne devine PAS */
         if (JSON.stringify(k.renouv || null) !== JSON.stringify(r.renouv)) { k.renouv = r.renouv; change = true; }
-      }
-      // ── RATTRAPAGE PAR ÉLIMINATION SÛRE (cas « VENTE » 30/11) : un bloc
-      // contrat sans n° de dossier (ex. « VENTE » venu de Clients Complets)
-      // et EXACTEMENT UNE ligne renouv non rattachée restante → une seule
-      // paire possible, aucun risque de mauvaise attribution. Si plusieurs
-      // restent de part et d'autre, on ne devine PAS. Idempotent (un bloc
-      // déjà enrichi ne se re-candidate pas). ──
-      const restantes = miens.filter((r) => !rapproches.has(r));
-      const sansNum = cs.filter((x) => dig(x.locam || "").length < 2 && !x.renouv);
-      if (restantes.length === 1 && sansNum.length === 1) {
-        if (JSON.stringify(sansNum[0].renouv || null) !== JSON.stringify(restantes[0].renouv)) { sansNum[0].renouv = restantes[0].renouv; change = true; }
       }
       // ── RATTRAPAGE COORDONNÉES (demande 27/11 — cas COSAIX : la ligne
       // « Base contrats » porte téléphone / contact / e-mail alors que la
@@ -3778,7 +3765,9 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
                         <span className="text-[11px] font-black text-slate-500">{k.num ? k.num + (k.libelle ? " - " + k.libelle : "") : "Contrat " + (i + 1)}{k.etat ? " · " + k.etat : ""}</span>
                         <span className="flex shrink-0 items-center gap-1.5">
                           {k.renouv && <PrioBadgeRenouv r={k.renouv} />}
-                          {k.locam && <span className="rounded-md bg-cyan-100 px-2 py-0.5 font-mono text-[10px] font-black whitespace-nowrap text-cyan-700 ring-1 ring-inset ring-cyan-200/60" title="N° dossier LOCAM / RTS (Sheet « Clients Complets »)">LOCAM/RTS {k.locam}</span>}
+                          {k.locam && (/^\d/.test(k.locam.trim())
+                          ? <span className="rounded-md bg-cyan-100 px-2 py-0.5 font-mono text-[10px] font-black whitespace-nowrap text-cyan-700 ring-1 ring-inset ring-cyan-200/60" title="N° dossier LOCAM / RTS (Sheet « Clients Complets »)">LOCAM/RTS {k.locam}</span>
+                          : <span className="rounded-md bg-amber-100 px-2 py-0.5 font-mono text-[10px] font-black whitespace-nowrap text-amber-700 ring-1 ring-inset ring-amber-200/60" title="Contrat de VENTE : pas de dossier de financement, donc pas de renouvellement à suivre">VENTE</span>)}
                         </span>
                       </div>
                       <div className="grid grid-cols-2 gap-2">
