@@ -3086,6 +3086,7 @@ function SyncContratsBase({ ent, contacts, onModifie, onAjoutContact }: { ent: E
       if (!miens.length) { setSt("aucun"); return; }
       const cs = (ent.contrats || []).map((k) => ({ ...k }));
       let change = false;
+      const rapproches = new Set<LigneRenouv>();
       for (const r of miens) {
         const doss = dig(r.dossier);
         if (doss.length < 2) continue;
@@ -3096,8 +3097,20 @@ function SyncContratsBase({ ent, contacts, onModifie, onAjoutContact }: { ent: E
         const k = cands.length === 1 ? cands[0]
           : cands.length > 1 ? cands.find((x) => pref(x.locam) === pref(r.dossier))
           : undefined;
+        if (k) rapproches.add(r);
         if (!k) continue; /* n° de dossier inconnu ou ambigu sur cette fiche → on ne devine PAS */
         if (JSON.stringify(k.renouv || null) !== JSON.stringify(r.renouv)) { k.renouv = r.renouv; change = true; }
+      }
+      // ── RATTRAPAGE PAR ÉLIMINATION SÛRE (cas « VENTE » 30/11) : un bloc
+      // contrat sans n° de dossier (ex. « VENTE » venu de Clients Complets)
+      // et EXACTEMENT UNE ligne renouv non rattachée restante → une seule
+      // paire possible, aucun risque de mauvaise attribution. Si plusieurs
+      // restent de part et d'autre, on ne devine PAS. Idempotent (un bloc
+      // déjà enrichi ne se re-candidate pas). ──
+      const restantes = miens.filter((r) => !rapproches.has(r));
+      const sansNum = cs.filter((x) => dig(x.locam || "").length < 2 && !x.renouv);
+      if (restantes.length === 1 && sansNum.length === 1) {
+        if (JSON.stringify(sansNum[0].renouv || null) !== JSON.stringify(restantes[0].renouv)) { sansNum[0].renouv = restantes[0].renouv; change = true; }
       }
       // ── RATTRAPAGE COORDONNÉES (demande 27/11 — cas COSAIX : la ligne
       // « Base contrats » porte téléphone / contact / e-mail alors que la
