@@ -3786,9 +3786,14 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
                         <span className="min-w-0 text-[11px] font-black text-slate-500">{k.num ? k.num + (k.libelle ? " - " + k.libelle : "") : "Contrat " + (i + 1)}{k.etat ? " · " + k.etat : ""}</span>
                         <span className="flex shrink-0 items-center gap-1.5">
                           {k.renouv && <PrioBadgeRenouv r={k.renouv} />}
-                          {k.locam && (/^\d/.test(k.locam.trim())
+                          {k.locam && (/\d/.test(k.locam)
                           ? <span className="rounded-md bg-cyan-100 px-2 py-0.5 font-mono text-[10px] font-black whitespace-nowrap text-cyan-700 ring-1 ring-inset ring-cyan-200/60" title="N° dossier LOCAM / RTS (Sheet « Clients Complets »)">LOCAM/RTS {k.locam}</span>
-                          : <span className="rounded-md bg-amber-100 px-2 py-0.5 font-mono text-[10px] font-black whitespace-nowrap text-amber-700 ring-1 ring-inset ring-amber-200/60" title="Contrat de VENTE : pas de dossier de financement, donc pas de renouvellement à suivre">VENTE</span>)}
+                          : /^vente$/i.test(k.locam.trim())
+                          ? <span className="rounded-md bg-amber-100 px-2 py-0.5 font-mono text-[10px] font-black whitespace-nowrap text-amber-700 ring-1 ring-inset ring-amber-200/60" title="Contrat de VENTE : pas de dossier de financement, donc pas de renouvellement à suivre">VENTE</span>
+                          /* Ex. « RTS » ou « RACHAT » : le champ N° dossier du Sheet ne porte PAS de
+                             numéro exploitable → badge neutre avec la valeur brute. Ce n'est NI une
+                             vente, NI un dossier rattachable : aucun renouvellement ne s'affiche. */
+                          : <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-black whitespace-nowrap text-slate-500 ring-1 ring-inset ring-slate-200/60" title="Le champ « N° dossier » du Sheet contient cette valeur SANS n° de dossier exploitable : le rattachement renouvellement est impossible tant que le n° exact n'y figure pas.">{k.locam.trim()}</span>)}
                         </span>
                       </div>
                       <div className="grid grid-cols-2 gap-2">
