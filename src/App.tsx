@@ -2851,10 +2851,13 @@ const lireDateSheetContrats = (s: string): { y: number; m: number } | null => {
   if (m) return { y: +m[3], m: +m[2] };
   return null;
 };
-// Date ISO « 2023-07-30 » pour le simulateur (anniversaire du 1er loyer).
+// Date ISO « 2023-11-10 » pour le simulateur : on garde le VRAI jour du 1er
+// loyer du Sheet (ex. le 10) — c'est le jour de paiement mensuel du client.
+// (Avant, le jour était forcé au 01 : les échéances simulées tombaient
+// toutes au 1er du mois même quand le client paie le 10.)
 const isoDepuisDate = (s: string): string | undefined => {
   const d = lireDateSheetContrats(s);
-  return d ? d.y + "-" + String(d.m).padStart(2, "0") + "-01" : undefined;
+  return d ? d.y + "-" + String(d.m).padStart(2, "0") + "-" + String(d.j).padStart(2, "0") : undefined;
 };
 // Nombre du Sheet gviz : « 1 652 », « 8 337,95 », « 10,26% » (espaces fines,
 // virgule décimale). Sans nettoyage, parseFloat lirait « 1 » et « 8 » !
@@ -3016,7 +3019,14 @@ function DetailRenouv({ r }: { r: RenouvData }) {
   const dateEch = () => {
     if (!r.debutIso) return "";
     const d = new Date(r.debutIso + "T12:00:00Z");
-    const n = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + (payes - 1), d.getUTCDate()));
+    // Anniversaire mensuel du 1er loyer : + (payes - 1) mois, en CLAMPANT le
+    // jour à la fin du mois cible (ex. échéance le 31/01 + 1 mois -> 28/02,
+    // jamais un report au 3 mars que Date.UTC fabriquerait tout seul).
+    const m0 = d.getUTCMonth() + (payes - 1);
+    const yC = d.getUTCFullYear() + Math.floor(m0 / 12);
+    const mC = ((m0 % 12) + 12) % 12;
+    const finMois = new Date(Date.UTC(yC, mC + 1, 0)).getUTCDate();
+    const n = new Date(Date.UTC(yC, mC, Math.min(d.getUTCDate(), finMois)));
     return n.toLocaleDateString("fr-FR", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" });
   };
   const reference = r.echeancePayes || r.loyersPayes || 1;
