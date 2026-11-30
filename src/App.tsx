@@ -6915,7 +6915,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
           <table className="w-full text-left text-[11.5px]">
             <thead className="sticky top-0 bg-slate-50 text-[9.5px] font-black uppercase tracking-wider text-slate-400">
               <tr>
-                <th className="px-3 py-2">Prio</th><th className="px-3 py-2">Client (code EBP)</th><th className="px-3 py-2">Contact</th><th className="px-3 py-2 whitespace-nowrap">Téléphone</th><th className="px-3 py-2">Dossier</th>
+                <th className="px-3 py-2">Prio</th><th className="px-3 py-2">Client (code EBP)</th><th className="px-3 py-2">Contact</th><th className="px-3 py-2 whitespace-nowrap">Téléphone</th><th className="px-3 py-2">CP</th><th className="px-3 py-2">Dossier</th>
                 <th className="px-3 py-2">Bien financé</th><th className="px-3 py-2 whitespace-nowrap">Loyers</th>
                 <th className="px-3 py-2 text-right">Loyer TTC</th><th className="px-3 py-2 text-right">VR dossier</th>
                 <th className="px-3 py-2 text-right">À empiler</th><th className="px-3 py-2">État</th><th className="px-3 py-2">Retour</th>
@@ -6938,6 +6938,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
                     </td>
                     <td className="max-w-[150px] truncate px-3 py-1.5 text-slate-600" title={r.contact}>{r.contact || "—"}</td>
                     <td className="whitespace-nowrap px-3 py-1.5 text-slate-600">{r.tel ? <a href={"tel:" + r.tel.replace(/\s/g, "")} className="text-cyan-700 hover:underline">{r.tel}</a> : "—"}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5 text-slate-600">{fiche?.cp ? <span className="font-mono text-[10.5px]">{fiche.cp}</span> : <span className="text-slate-300" title="Pas de code postal : dossier non rattaché à une fiche, ou CP absent de la fiche (le Sheet Base contrats n'a pas de colonne CP)">—</span>}</td>
                     <td className="px-3 py-1.5 font-mono text-[10.5px] text-cyan-700">{r.dossier}</td>
                     <td className="max-w-[220px] truncate px-3 py-1.5 text-slate-500" title={r.renouv.bien}>{r.renouv.bien || "—"}</td>
                     <td className="whitespace-nowrap px-3 py-1.5 text-slate-500">{r.renouv.loyersPayes ?? "?"}/{r.renouv.duree ?? "?"}</td>
