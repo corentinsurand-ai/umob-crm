@@ -6808,6 +6808,8 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
   const [filtres, setFiltres] = useState<Record<string, string[]>>({});
   const [filtreOuvert, setFiltreOuvert] = useState("");
   const [qF, setQF] = useState("");
+  // Filtre rapide par financeur (chips Locam/RTS du dropdown Dossier).
+  const [dossierF, setDossierF] = useState<string[]>([]);
   useEffect(() => {
     let annule = false;
     (async () => {
@@ -6872,9 +6874,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
       case "contact": return r.contact || "—";
       case "tel": return r.tel || "—";
       case "cp": return ficheDe(r)?.cp || "—";
-      // Filtre « Dossier » par financeur : Locam / RTS (les n° de dossiers sont uniques,
-      // une liste de 709 valeurs ne sert pas au filtrage).
-      case "dossier": { const m = r.dossier.match(/^[A-Za-z]+/); return m ? m[0] : r.dossier; }
+      case "dossier": return r.dossier;
       case "bien": return r.renouv.bien || "—";
       case "loyers": return (r.renouv.loyersPayes ?? "?") + "/" + (r.renouv.duree ?? "?");
       case "fin": return r.fin || "—";
@@ -6903,6 +6903,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
   // Un dossier passe s'il est dans les valeurs cochées de CHAQUE colonne filtrée
   // (colonne sans filtre = tout passe ; tout décoché = rien ne passe, comme Excel).
   const passeFiltres = (r: LigneRenouv): boolean =>
+    (dossierF.length === 0 || dossierF.includes((r.dossier.match(/^[A-Za-z]+/) || [""])[0])) &&
     Object.entries(filtres).every(([id, sel]) => !sel || sel.includes(valeurCellule(id, r)));
   const liste = rows
     .filter((r) => prioF === "all" || (r.renouv.prio || "?") === prioF)
@@ -6942,10 +6943,18 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
             <div className="mb-1 flex items-center justify-between">
               <span className="text-[9.5px] font-black uppercase tracking-wider text-slate-400">{label}</span>
               <span className="flex items-center gap-1">
-                <button className="text-[10px] font-black text-cyan-700 hover:underline" onClick={() => { const o: Record<string, string[]> = {}; for (const k of Object.keys(filtres)) if (k !== id) o[k] = filtres[k]; setFiltres(o); }}>Tout</button>
+                <button className="text-[10px] font-black text-cyan-700 hover:underline" onClick={() => { const o: Record<string, string[]> = {}; for (const k of Object.keys(filtres)) if (k !== id) o[k] = filtres[k]; setFiltres(o); if (id === "dossier") setDossierF([]); }}>Tout</button>
                 <button onClick={() => setFiltreOuvert("")} title="Fermer" className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-black text-slate-500 hover:bg-slate-200">✕</button>
               </span>
             </div>
+            {id === "dossier" && (
+              <div className="mb-1 flex gap-1">
+                {["Locam", "RTS"].map((f) => (
+                  <button key={f} onClick={() => setDossierF((d) => d.includes(f) ? d.filter((x) => x !== f) : [...d, f])}
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-black ring-1 ring-inset transition ${dossierF.includes(f) ? "bg-slate-800 text-white ring-slate-800" : "bg-slate-100 text-slate-600 ring-slate-200"}`}>{"⚡ " ? "" : ""}{f}{dossierF.includes(f) ? " ✓" : ""}</button>
+                ))}
+              </div>
+            )}
             <input value={qF} onChange={(e) => setQF(e.target.value)} placeholder="Rechercher une valeur…"
               className="mb-1 w-full rounded-lg border border-slate-200 px-2 py-1 text-[11px] outline-none focus:border-cyan-500" />
             <div className="max-h-48 overflow-y-auto">
@@ -6998,10 +7007,10 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
           💶 VR cumulée des {liste.filter((r) => r.renouv.vr !== undefined).length} dossiers affichés : <span className="text-slate-800">{Math.round(sommets).toLocaleString("fr-FR")} € HT</span>
         </div>
       )}
-      {Object.keys(filtres).length > 0 && (
+      {(Object.keys(filtres).length > 0 || dossierF.length > 0) && (
         <div className="flex items-center gap-2 rounded-2xl border border-cyan-200 bg-cyan-50 px-4 py-2 text-[11.5px] font-bold text-cyan-800">
-          🎚 {Object.keys(filtres).length} filtre(s) actif(s) — {liste.length} dossier(s) affiché(s)
-          <button className="ml-auto rounded-lg bg-white px-2 py-1 text-[11px] font-black text-cyan-700 hover:bg-cyan-100" onClick={() => setFiltres({})}>✕ Réinitialiser les filtres</button>
+          🎚 {Object.keys(filtres).length + (dossierF.length > 0 ? 1 : 0)} filtre(s) actif(s) — {liste.length} dossier(s) affiché(s)
+          <button className="ml-auto rounded-lg bg-white px-2 py-1 text-[11px] font-black text-cyan-700 hover:bg-cyan-100" onClick={() => { setFiltres({}); setDossierF([]); }}>✕ Réinitialiser les filtres</button>
         </div>
       )}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
