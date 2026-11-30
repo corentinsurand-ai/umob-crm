@@ -4373,7 +4373,10 @@ function ModaleTache({ kind, titre, contexte, dateFr, heure, fait, lien, onOuvre
 function VueAgenda({ etat, onOuvre, onAjouter, onMajActivite, monEmail }: { etat: Etat; onOuvre: (c: Cible) => void; onAjouter: (id: string, activite: Activite) => void; onMajActivite: (id: string, ev: Activite, patch: Partial<Activite>) => void; monEmail: string }) {
   // Filtre « Mes tâches » : ne montre que les tâches, RDV et actions de deal
   // créés par le compte connecté (champ auteur, attribué à la création).
-  const [mesTaches, setMesTaches] = useState(false);
+  // Par DÉFAUT, l'agenda n'affiche que les tâches/RDV/actions du compte
+  // connecté ; le bouton « Toutes les tâches » montre tout. Filtre inactif
+  // tant que l'email de session n'est pas connu.
+  const [mesTaches, setMesTaches] = useState(true);
   const auj = new Date();
   const [mode, setMode] = useState<"mois" | "semaine">("mois");
   const [curseur, setCurseur] = useState({ a: auj.getFullYear(), m: auj.getMonth() }); // mois affiché
@@ -4469,7 +4472,7 @@ function VueAgenda({ etat, onOuvre, onAjouter, onMajActivite, monEmail }: { etat
     // uniquement leurs listes, et chaque événement résout ses liens
     // `contactId`/`dealId` pour ouvrir directement la bonne fiche.
     for (const e of etat.entreprises) for (const ac of e.activites) {
-      if (mesTaches && (ac.auteur || "").toLowerCase() !== monEmail.toLowerCase()) continue;
+      if (mesTaches && monEmail && (ac.auteur || "").toLowerCase() !== monEmail.toLowerCase()) continue;
       const d = parseEcheance(ac.echeance || "");
       if (d && (ac.type === "tache" || ac.type === "reunion")) {
         const ct = ac.contactId ? nomContact.get(ac.contactId) : null;
@@ -4484,7 +4487,7 @@ function VueAgenda({ etat, onOuvre, onAjouter, onMajActivite, monEmail }: { etat
       }
     }
     for (const d of etat.deals) {
-      if (mesTaches && (d.auteur || "").toLowerCase() !== monEmail.toLowerCase()) continue;
+      if (mesTaches && monEmail && (d.auteur || "").toLowerCase() !== monEmail.toLowerCase()) continue;
       // Contexte = entreprise liée au deal (repli sur le nom du deal).
       const soc = nomEntreprise.get(d.entrepriseId) || ("Deal « " + d.nom + " »");
       const ed = parseEcheance(d.echeance);
@@ -4624,7 +4627,7 @@ function VueAgenda({ etat, onOuvre, onAjouter, onMajActivite, monEmail }: { etat
           <div className="flex items-center gap-2">
             <button onClick={() => setMesTaches(!mesTaches)}
               className={"rounded-full px-3 py-1 text-[11px] font-black transition-colors " + (mesTaches ? "bg-cyan-600 text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200")}
-              title="Ne montrer que les tâches, RDV et actions créés par ton compte">{mesTaches ? "✓ Mes tâches" : "Mes tâches"}</button>
+              title={mesTaches ? "Afficher toutes les tâches, RDV et actions, y compris ceux de l'équipe" : "Ne montrer que les tâches, RDV et actions créés par ton compte"}>{mesTaches ? "Toutes les tâches" : "Mes tâches"}</button>
             <button onClick={ouvrirForm}
               className="rounded-xl px-3 py-1.5 text-[11.5px] font-black text-white"
               style={{ background: "linear-gradient(135deg,#57c26b,#4f9ee8)" }}>➕ Consigner</button>
@@ -5412,7 +5415,10 @@ function VueContacts({ etat, recherche, onOuvre }: { etat: Etat; recherche: stri
 function VueDeals({ etat, recherche, onOuvre, monEmail }: { etat: Etat; recherche: string; onOuvre: (c: Cible) => void; monEmail: string }) {
   // Filtre « Mes deals » : ne montre que les deals dont le compte connecté
   // est le créateur (champ auteur, attribué automatiquement à la création).
-  const [mesDeals, setMesDeals] = useState(false);
+  // Par DÉFAUT, la vue n'affiche que les deals du compte connecté ; le
+  // bouton « Tous les deals » montre tout. Tant que l'email de session
+  // n'est pas encore connu, le filtre ne s'applique pas (tout s'affiche).
+  const [mesDeals, setMesDeals] = useState(true);
   // Nom lisible du créateur depuis son email (« nicolas.surand@… » → « Nicolas Surand »).
   const qui = (d: Deal) => d.auteur ? nomAuteur(d.auteur) : "—";
   const q = recherche.toLowerCase().trim();
@@ -5427,7 +5433,7 @@ function VueDeals({ etat, recherche, onOuvre, monEmail }: { etat: Etat; recherch
   };
   // La recherche porte sur le deal + son entreprise + son contact.
   const liste = etat.deals.filter((d) => {
-    if (mesDeals && (d.auteur || "").toLowerCase() !== monEmail.toLowerCase()) return false;
+    if (mesDeals && monEmail && (d.auteur || "").toLowerCase() !== monEmail.toLowerCase()) return false;
     const e = etat.entreprises.find((x) => x.id === d.entrepriseId);
     const c = etat.contacts.find((x) => x.id === d.contactId);
     return !q || [d.nom, d.etape, d.action, e?.nom || "", c ? c.prenom + " " + c.nom : ""].join(" ").toLowerCase().includes(q)
@@ -5442,7 +5448,7 @@ function VueDeals({ etat, recherche, onOuvre, monEmail }: { etat: Etat; recherch
       <div className="flex items-center justify-end border-b border-slate-100 px-4 py-2">
         <button onClick={() => setMesDeals(!mesDeals)}
           className={"rounded-full px-3 py-1 text-[11px] font-black transition-colors " + (mesDeals ? "bg-cyan-600 text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200")}
-          title="Ne montrer que les deals créés par ton compte"> {mesDeals ? "✓ Mes deals" : "Mes deals"}</button>
+          title={mesDeals ? "Afficher tous les deals, y compris ceux de l'équipe" : "Ne montrer que les deals créés par ton compte"}> {mesDeals ? "Tous les deals" : "Mes deals"}</button>
       </div>
       <div className="overflow-x-auto">
       <table className="w-full min-w-[680px] text-left">
