@@ -5763,7 +5763,7 @@ export default function App() {
   useEffect(() => { supabase.auth.getSession().then(({ data }) => setMonEmail((data.session?.user?.email || "").toLowerCase())); }, []);
   const estManager = EMAILS_CONSOLE.has(monEmail);
   // Sécurité : Console non permise pour ce compte → retour au tableau de bord.
-  useEffect(() => { if (vue === "console" && monEmail !== "" && !estManager) setVue("dashboard"); }, [vue, monEmail, estManager]);
+  useEffect(() => { if ((vue === "console" || vue === "arrivees" || vue === "import") && monEmail !== "" && !estManager) setVue("dashboard"); }, [vue, monEmail, estManager]);
 
   // ── ROULETTE PAR COLONNE (fiches Entreprise/Contact/Deal) : là où est la
   // souris, la colonne défile ; la page ne bouve JAMAIS au-dessus d'une colonne.
@@ -6360,9 +6360,11 @@ export default function App() {
     ["deals", "Deals"],
     ["pipeline", "Pipeline"],
     ["agenda", "Agenda"],
-    ["arrivees", "Entrantes"],
+    /* Vues back-office réservées au manager : les comptes collaborateurs
+       (ex. Nicolas) ne voient ni Entrantes ni Import — juste le CRM terrain. */
+    ...(estManager ? [["arrivees", "Entrantes"]] : []),
     ["renouvellements", "Renouvellements"],
-    ["import", "📥 Import"],
+    ...(estManager ? [["import", "📥 Import"]] : []),
     ["devis", "Devis"],
     ...(estManager ? [["console", "Console"],] : []),
   ] as const;
