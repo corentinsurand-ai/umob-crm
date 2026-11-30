@@ -649,6 +649,27 @@ const SEED: Etat = {
 // données distantes qu'au seed : les fiches importées du Sheet ne contiennent
 // pas toutes les clés, et un enregistrement sans `activites` ferait planter
 // les .map() en aval (crash "not iterable").
+// ── Anti-mojibake (textes Sellsy importés décodés en Latin-1 au lieu d'UTF-8 :
+// « Débuter » s'est retrouvé « DÃ©buter »). Les séquences C2-F4 suivies de 1 à 3
+// octets de continuation sont des paires UTF-8 déguisées : on les recode en
+// UTF-8. Idempotent (après correction plus aucune séquence ne correspond) et
+// sûr : un texte sain ne contient jamais ces paires, et un décodage invalide
+// garde le texte d'origine.
+const demojibake = (s: string): string => {
+  if (!s || !/[\u00C2-\u00F4][\u0080-\u00BF]/.test(s)) return s;
+  return s.replace(/[\u00C2-\u00F4][\u0080-\u00BF](?:[\u0080-\u00BF])?(?:[\u0080-\u00BF])?/g, (m) => {
+    try {
+      return new TextDecoder("utf-8").decode(new Uint8Array([...m].map((c) => c.charCodeAt(0))));
+    } catch { return m; }
+  });
+};
+const demojibakeAct = (a: Activite): Activite => ({
+  ...a,
+  texte: demojibake(a.texte || ""),
+  resumeIA: a.resumeIA !== undefined ? demojibake(a.resumeIA) : undefined,
+  sujets: a.sujets !== undefined ? demojibake(a.sujets) : undefined,
+});
+
 function normaliser(s: Etat): Etat {
   // ── 1. Structure de base : champs manquants → valeurs vides ──
   const entreprises = (s.entreprises || []).map((x) => ({
@@ -664,10 +685,14 @@ function normaliser(s: Etat): Etat {
     siren: "", adresse: "", cp: "",
     modeles: [],
     ...x,
+    // Anti-mojibake Sellsy sur les champs texte affichés (voir demojibake).
+    nom: demojibake(x.nom || ""), nomCommercial: demojibake(x.nomCommercial || ""),
+    ville: demojibake(x.ville || ""), activite: demojibake(x.activite || ""),
+    risque: demojibake(x.risque || ""), adresse: demojibake(x.adresse || ""),
     contrats: x.contrats || ((x.pack || x.contratLocam) ? [{ pack: x.pack || "", modele: "", num: "", dateDebut: x.dateDebut || "", dateFin: x.dateFin || "", immats: x.immatriculations || "", etat: "" }] : []),
-    activites: (x.activites || []).slice(),
+    activites: (x.activites || []).map(demojibakeAct),
     // Notes : lignes dupliquées (ré-import) supprimées — dédup par ligne exacte.
-    notes: (x.notes || "").split("\n").map((l) => l.trimEnd()).filter((l, i, a) => l.trim() !== "" && a.indexOf(l) === i).join("\n"),
+    notes: demojibake((x.notes || "").split("\n").map((l) => l.trimEnd()).filter((l, i, a) => l.trim() !== "" && a.indexOf(l) === i).join("\n")),
     // Téléphone au format français lisible (06 13 88 67 56) : corrige les
     // anciens numéros bruts « 33698824873 » venus de Ringover. Le matching
     // téléphonique (normTel) ignore les espaces — aucun impact recherche.
@@ -682,10 +707,11 @@ function normaliser(s: Etat): Etat {
   // entreprises). Les vieux enregistrements sont convertis à la volée.
   const contacts = (s.contacts || []).map((x) => ({
     ...x,
+    prenom: demojibake(x.prenom || ""), nom: demojibake(x.nom || ""), role: demojibake(x.role || ""),
     entrepriseIds: x.entrepriseIds || ((x as { entrepriseId?: string }).entrepriseId ? [(x as { entrepriseId: string }).entrepriseId] : []),
     tel: formaterTelFr(x.tel),
   }));
-  const deals = (s.deals || []).map((x) => ({ ...x }));
+  const deals = (s.deals || []).map((x) => ({ ...x, nom: demojibake(x.nom || ""), action: demojibake(x.action || ""), notes: demojibake(x.notes || "") }));
 
   // ── 2. Migration « activités centralisées » : avant ce refacto, les fiches
   // CONTACT et DEAL portaient leur propre liste `activites`. Ces activités
