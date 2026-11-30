@@ -6872,7 +6872,9 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
       case "contact": return r.contact || "—";
       case "tel": return r.tel || "—";
       case "cp": return ficheDe(r)?.cp || "—";
-      case "dossier": return r.dossier;
+      // Filtre « Dossier » par financeur : Locam / RTS (les n° de dossiers sont uniques,
+      // une liste de 709 valeurs ne sert pas au filtrage).
+      case "dossier": { const m = r.dossier.match(/^[A-Za-z]+/); return m ? m[0] : r.dossier; }
       case "bien": return r.renouv.bien || "—";
       case "loyers": return (r.renouv.loyersPayes ?? "?") + "/" + (r.renouv.duree ?? "?");
       case "fin": return r.fin || "—";
