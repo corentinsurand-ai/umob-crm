@@ -32,32 +32,33 @@ export interface LigneEtat {
 
 const TAILLE_SHARD = 1_000_000; // ~1 Mo de JSON par ligne shard
 
+function idShard(n: number): string {
+  return "ent-" + String(n).padStart(4, "0");
+}
+
 // ── OPTIMISATION du rechargement (30/11/2026) ──────────────────────────────
-// Le CRM était devenu très lent à chaque rechargement / sauvegarde car :
-//   (1) chaque sauvegarde re-sérialisait les ~14 700 entreprises en entier ;
-//   (2) chaque sauvegarde réécrivait TOUTES les lignes (main + ~13 shards),
-//       même quand une seule fiche avait changé (~10 Mo d'upload) ;
-//   (3) la lecture attendait les shards par petits lots de 5.
-// Correctifs :
-//   (a) JSON.stringify d'une entreprise mis en cache par IDENTITÉ d'objet
-//       (WeakMap) : une édition inline ne re-sérialise que la fiche modifiée ;
-//   (b) empreinte du dernier contenu ÉCRIT par ligne (en mémoire de session) :
-//       sauverEtat n'envoie vers Supabase que les lignes réellement changées ;
-//   (c) le scan de ménage ne tourne que si la découpe change de taille ;
-//   (d) lecture : les shards partent tous EN PARALLÈLE (1 retry chacun).
+// (1) JSON.stringify d'une entreprise MIS EN CACHE par identité d'objet
+//     (WeakMap) : une édition inline ne re-sérialise que la fiche modifiée,
+//     plus les ~14 700 en entier à chaque sauvegarde.
+// (2) Empreinte du dernier contenu CONNU du serveur pour la ligne main et
+//     chaque shard (memoBase / memoShards) : initialisées au chargement via
+//     initEmpreinte, mises à jour après chaque écriture réussie. sauverEtat
+//     ne réécrit QUE les lignes dont le contenu a changé : un rechargement
+//     sans modification ne pousse plus RIEN, et l'édition d'une fiche ne
+//     réécrit que son shard (~1 Mo) au lieu de toute la base (~13 Mo).
+//     Concurrency : le dernier écrit gagne PAR SHARD, strictement meilleur
+//     que l'ancien « dernier écrit gagne sur toute la base ».
+// (3) Le scan de ménage des shards obsolètes ne tourne que si la découpe
+//     change de taille (plus de scan complet à chaque sauvegarde).
 const cacheJsonEnt = new WeakMap<object, string>();
 const jsonDe = (e: any): string => {
   let s = cacheJsonEnt.get(e);
   if (s === undefined) { s = JSON.stringify(e); cacheJsonEnt.set(e, s); }
   return s;
 };
-const ecritShards = new Map<string, string>(); // id de shard → dernière empreinte écrite
-let ecritMain = "";                            // dernière empreinte de la ligne main
-let nbShardsEcrits = -1;                        // dernière taille de découpe écrite
 
-function idShard(n: number): string {
-  return "ent-" + String(n).padStart(4, "0");
-}
+let memoBase = "";
+const memoShards = new Map<string, string>(); // id de shard → dernière empreinte connue
 
 function decouperShards(etat: any): { base: any; shards: { id: string; data: any; empreinte: string }[] } {
   const ents: any[] = Array.isArray(etat?.entreprises) ? etat.entreprises : [];
@@ -76,6 +77,15 @@ function decouperShards(etat: any): { base: any; shards: { id: string; data: any
   return { base, shards };
 }
 
+/** Mémorise l'état tel qu'il vient d'être LU depuis le serveur : la première
+ * sauvegarde suivante ne réécrit rien si aucune modification n'est faite. */
+export function initEmpreinte(etat: unknown): void {
+  const { base, shards } = decouperShards(etat as any);
+  memoBase = JSON.stringify(base);
+  memoShards.clear();
+  for (const s of shards) memoShards.set(s.id, s.empreinte);
+}
+
 /** Charge l'état complet du CRM (main + shards fusionnés). Retourne null si la base est encore vide. */
 export async function chargerEtat(): Promise<unknown | null> {
   // ⚠️ L'ancienne lecture unique `.or("id.eq.main,id.like.ent-%")` ramenait la
@@ -84,9 +94,7 @@ export async function chargerEtat(): Promise<unknown | null> {
   // intermittence (« Impossible de charger le CRM » au rechargement).
   // Lecture éclatée : la ligne `main` seule (petite), puis la liste des IDs
   // de shards (requête légère sans colonne data), puis chaque shard
-  // SÉPARÉMENT (~1 Mo max par requête). Tous les shards partent EN PARALLÈLE
-  // (une dizaine de requêtes simultanées reste très raisonnable pour
-  // PostgREST) avec 1 retry par shard en cas de limite de débit passagère.
+  // SÉPARÉMENT (~1 Mo max par requête, TOUS EN PARALLÈLE). Jamais de flux géant.
   const { data: dMain, error: eMain } = await supabase
     .from("crm_etat")
     .select("id,data")
@@ -112,8 +120,9 @@ export async function chargerEtat(): Promise<unknown | null> {
     .order("id");
   if (eIds) throw new Error(eIds.message);
   const ids = ((dIds || []) as { id: string }[]).map((x) => x.id);
-  // Les shards TOUS EN PARALLÈLE : si l'un échoue, on retente UNE fois
-  // (limite de débit passagère) avant d'abandonner.
+  // Les shards TOUS EN PARALLÈLE (une requête ~1 Mo chacun) : les lots de 5
+  // séquentiels triplaient le temps de rechargement à froid. Si l'un échoue,
+  // on retente UNE fois (limite de débit passagère) avant d'abandonner.
   const resultats = await Promise.all(ids.map(async (id) => {
     for (let essai = 0; essai < 2; essai++) {
       const { data: dS, error: eS } = await supabase
@@ -131,36 +140,32 @@ export async function chargerEtat(): Promise<unknown | null> {
   return etat;
 }
 
-/** Sauvegarde l'état en shards (main + ent-NNNN), mais n'écrit que ce qui a CHANGÉ. */
+/** Sauvegarde l'état en shards (main + ent-NNNN) en ne réécrivant QUE CE QUI
+ * A CHANGÉ (diff contre memoBase/memoShards), puis supprime les shards
+ * obsolètes si la découpe a changé de taille. Rien n'a changé → zéro requête. */
 export async function sauverEtat(etat: unknown): Promise<void> {
   const { base, shards } = decouperShards(etat);
   const maj = new Date().toISOString();
-  // Ligne main : écrite seulement si son contenu a changé depuis le dernier
-  // écrit de la session (sinon zéro requête).
-  const empMain = JSON.stringify(base);
-  if (empMain !== ecritMain) {
+  const jBase = JSON.stringify(base);
+  const baseChange = jBase !== memoBase;
+  const shardsChanges = shards.filter((s) => s.empreinte !== memoShards.get(s.id));
+  if (!baseChange && !shardsChanges.length) return; // rien n'a changé : zéro écriture
+  if (baseChange) {
     const { error: e1 } = await supabase
       .from("crm_etat")
       .upsert({ id: "main", data: base, maj });
     if (e1) throw new Error(e1.message);
-    ecritMain = empMain;
   }
-  // Shards : seuls ceux dont l'empreinte diffère du dernier contenu ÉCRIT
-  // partent vers Supabase (une édition de fiche = 1 shard d'~1 Mo, plus
-  // jamais les ~13 lignes d'un coup).
-  const aEcrire = shards.filter((s) => ecritShards.get(s.id) !== s.empreinte);
-  if (aEcrire.length) {
+  if (shardsChanges.length) {
     const res = await Promise.all(
-      aEcrire.map((s) => supabase.from("crm_etat").upsert({ id: s.id, data: s.data, maj }))
+      shardsChanges.map((s) => supabase.from("crm_etat").upsert({ id: s.id, data: s.data, maj }))
     );
     const err = res.find((r) => r.error);
     if (err && err.error) throw new Error(err.error.message);
-    for (const s of aEcrire) ecritShards.set(s.id, s.empreinte);
   }
-  // Ménage : supprime les shards obsolètes UNIQUEMENT quand la découpe a
-  // changé de taille (ajout/retrait d'un shard) — plus de scan complet à
-  // chaque sauvegarde.
-  if (nbShardsEcrits !== shards.length) {
+  // Ménage : supprime les shards qui ne sont plus dans la nouvelle découpe —
+  // uniquement quand la découpe change de taille (plus de scan à chaque save).
+  if (memoShards.size !== shards.length) {
     const { data: exist, error: e2 } = await supabase
       .from("crm_etat")
       .select("id")
@@ -170,6 +175,7 @@ export async function sauverEtat(etat: unknown): Promise<void> {
       const stale = (exist as { id: string }[]).map((x) => x.id).filter((id) => !gards.has(id));
       if (stale.length) await supabase.from("crm_etat").delete().in("id", stale);
     }
-    nbShardsEcrits = shards.length;
   }
+  memoBase = jBase;
+  for (const s of shards) memoShards.set(s.id, s.empreinte);
 }
