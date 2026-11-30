@@ -6951,7 +6951,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
               <div className="mb-1 flex gap-1">
                 {["Locam", "RTS"].map((f) => (
                   <button key={f} onClick={() => setDossierF((d) => d.includes(f) ? d.filter((x) => x !== f) : [...d, f])}
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-black ring-1 ring-inset transition ${dossierF.includes(f) ? "bg-slate-800 text-white ring-slate-800" : "bg-slate-100 text-slate-600 ring-slate-200"}`}>{"⚡ " ? "" : ""}{f}{dossierF.includes(f) ? " ✓" : ""}</button>
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-black ring-1 ring-inset transition ${dossierF.includes(f) ? "bg-slate-800 text-white ring-slate-800" : "bg-slate-100 text-slate-600 ring-slate-200"}`}>{f}{dossierF.includes(f) ? " ✓" : ""}</button>
                 ))}
               </div>
             )}
