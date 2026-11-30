@@ -53,6 +53,25 @@ function decouperShards(etat: any): { base: any; shards: { id: string; data: any
   return { base, shards };
 }
 
+// ── Empreinte du dernier état connu du serveur ─────────────────────────────
+// memoBase / memoShards mémorisent le JSON de la ligne main et de chaque
+// shard TELS QU'ILS SONT côté serveur (initialisés par le chargement via
+// initEmpreinte, mis à jour après chaque sauvegarde réussie). sauverEtat ne
+// réécrit ainsi QUE les lignes dont le contenu a changé : un rechargement
+// sans modification ne pousse plus RIEN, et l'édition d'une fiche ne
+// réécrit que son shard (~1 Mo) au lieu de toute la base (~13 Mo).
+let memoBase = "";
+const memoShards = new Map<string, string>();
+
+/** Mémorise l'état tel qu'il vient d'être LU depuis le serveur : la première
+ * sauvegarde suivante ne réécrit rien si aucune modification n'est faite. */
+export function initEmpreinte(etat: unknown): void {
+  const { base, shards } = decouperShards(etat as any);
+  memoBase = JSON.stringify(base);
+  memoShards.clear();
+  for (const s of shards) memoShards.set(s.id, JSON.stringify(s.data));
+}
+
 /** Charge l'état complet du CRM (main + shards fusionnés). Retourne null si la base est encore vide. */
 export async function chargerEtat(): Promise<unknown | null> {
   // ⚠️ L'ancienne lecture unique `.or("id.eq.main,id.like.ent-%")` ramenait la
@@ -61,7 +80,7 @@ export async function chargerEtat(): Promise<unknown | null> {
   // intermittence (« Impossible de charger le CRM » au rechargement).
   // Nouvelle lecture : la ligne `main` seule (petite), puis la liste des IDs
   // de shards (requête légère sans colonne data), puis chaque shard
-  // SÉPARÉMENT (~1 Mo max par requête, 5 en parallèle). Jamais de flux géant.
+  // SÉPARÉMENT (~1 Mo max par requête, TOUS EN PARALLÈLE). Jamais de flux géant.
   const { data: dMain, error: eMain } = await supabase
     .from("crm_etat")
     .select("id,data")
@@ -87,39 +106,49 @@ export async function chargerEtat(): Promise<unknown | null> {
     .order("id");
   if (eIds) throw new Error(eIds.message);
   const ids = ((dIds || []) as { id: string }[]).map((x) => x.id);
-  // Les shards un par un, par petits lots parallèles : si l'un échoue, on
-  // retente UNE fois (limite de débit passagère) avant d'abandonner.
-  for (let lot = 0; lot < ids.length; lot += 5) {
-    const morceau = ids.slice(lot, lot + 5);
-    const resultats = await Promise.all(morceau.map(async (id) => {
-      for (let essai = 0; essai < 2; essai++) {
-        const { data: dS, error: eS } = await supabase
-          .from("crm_etat")
-          .select("data")
-          .eq("id", id)
-          .limit(1);
-        if (!eS) return ((dS || [])[0] as any)?.data;
-        if (essai === 1) throw new Error("shard " + id + " : " + eS.message);
-        await new Promise((r) => setTimeout(r, 800));
-      }
-    }));
-    for (const d of resultats) ajouter(((d as any) || {}).entreprises);
-  }
+  // Les shards TOUS EN PARALLÈLE (une requête ~1 Mo chacun) : les lots de 5
+  // séquentiels triplaient le temps de rechargement à froid. Si l'un échoue,
+  // on retente UNE fois (limite de débit passagère) avant d'abandonner.
+  const resultats = await Promise.all(ids.map(async (id) => {
+    for (let essai = 0; essai < 2; essai++) {
+      const { data: dS, error: eS } = await supabase
+        .from("crm_etat")
+        .select("data")
+        .eq("id", id)
+        .limit(1);
+      if (!eS) return ((dS || [])[0] as any)?.data;
+      if (essai === 1) throw new Error("shard " + id + " : " + eS.message);
+      await new Promise((r) => setTimeout(r, 800));
+    }
+  }));
+  for (const d of resultats) ajouter(((d as any) || {}).entreprises);
   etat.entreprises = ents;
   return etat;
 }
 
-/** Sauvegarde l'état complet en shards (main + ent-NNNN), puis supprime les shards obsolètes. */
+/** Sauvegarde l'état en shards (main + ent-NNNN) en ne réécrivant QUE CE QUI
+ * A CHANGÉ (diff contre memoBase/memoShards), puis supprime les shards
+ * obsolètes. Rien n'a changé → zéro requête. Concurrency : le dernier
+ * écrit gagne PAR SHARD, ce qui est strictement meilleur que l'ancien
+ * « dernier écrit gagne sur toute la base » (l'édition d'une fiche d'un
+ * autre onglet/compte n'écrase plus les autres shards). */
 export async function sauverEtat(etat: unknown): Promise<void> {
   const { base, shards } = decouperShards(etat);
   const maj = new Date().toISOString();
-  const { error: e1 } = await supabase
-    .from("crm_etat")
-    .upsert({ id: "main", data: base, maj });
-  if (e1) throw new Error(e1.message);
-  if (shards.length) {
+  const jBase = JSON.stringify(base);
+  const jShards = shards.map((s) => ({ id: s.id, data: s.data, j: JSON.stringify(s.data) }));
+  const baseChange = jBase !== memoBase;
+  const shardsChanges = jShards.filter((s) => s.j !== memoShards.get(s.id));
+  if (!baseChange && !shardsChanges.length) return; // rien n'a changé : zéro écriture
+  if (baseChange) {
+    const { error: e1 } = await supabase
+      .from("crm_etat")
+      .upsert({ id: "main", data: base, maj });
+    if (e1) throw new Error(e1.message);
+  }
+  if (shardsChanges.length) {
     const res = await Promise.all(
-      shards.map((s) => supabase.from("crm_etat").upsert({ id: s.id, data: s.data, maj }))
+      shardsChanges.map((s) => supabase.from("crm_etat").upsert({ id: s.id, data: s.data, maj }))
     );
     const err = res.find((r) => r.error);
     if (err && err.error) throw new Error(err.error.message);
@@ -130,8 +159,11 @@ export async function sauverEtat(etat: unknown): Promise<void> {
     .select("id")
     .like("id", "ent-%");
   if (!e2 && exist && exist.length) {
-    const gards = new Set(shards.map((s) => s.id));
+    const gards = new Set(jShards.map((s) => s.id));
     const stale = (exist as { id: string }[]).map((x) => x.id).filter((id) => !gards.has(id));
     if (stale.length) await supabase.from("crm_etat").delete().in("id", stale);
   }
+  memoBase = jBase;
+  memoShards.clear();
+  for (const s of jShards) memoShards.set(s.id, s.j);
 }

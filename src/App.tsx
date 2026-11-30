@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { supabase, chargerEtat, sauverEtat } from "./lib/supabase";
+import { supabase, chargerEtat, sauverEtat, initEmpreinte } from "./lib/supabase";
 import { Splash } from "./connexion";
 import { DevisModule, DevisBrouillon, DevisArchive, SauvegardeDevis, ModeleMailDevis, DocumentDevis, telechargerPdfDevis, envoyerDevisParMail, rendreModeleMail } from "./devis";
 import { ConsoleManager } from "./console";
@@ -5988,6 +5988,13 @@ export default function App() {
       .then((d) => {
         if (d) {
           const etatCharge = normaliser(d as Etat);
+          // Empreinte de l'état tel que LU depuis Supabase : l'auto-save ne
+          // réécrit plus RIEN au rechargement tant qu'aucune modification
+          // n'est faite (avant : ~13 Mo réécrits à CHAQUE ouverture, ce qui
+          // saturait Postgres et ralentissait tout le reste). Placé AVANT la
+          // migration pour qu'un vrai changement (migration, réparation)
+          // soit bien poussé au 1er save.
+          initEmpreinte(etatCharge);
           // ── MIGRATION UNIQUE (jouée une seule fois) : tout ce qui existait
           // AVANT l'attribution au créateur (deals, actions faites et à
           // faire) est attribué à Corentin. Marqueur `migAuteur` persisté
