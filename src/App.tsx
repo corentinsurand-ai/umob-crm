@@ -53,7 +53,7 @@ interface RenouvData {
   reprise?: number; fiabilite?: string; etatDossier?: string; prio?: string;
   retour?: string; signature?: string; dernierLoyer?: string;
   echeancePayes?: number; capitalNet?: number; loyerFin?: number;
-  battSupp?: number; debutIso?: string; majLe?: string;
+  battSupp?: number; debutIso?: string; majLe?: string; tauxAnnuel?: number;
 }
 interface Entreprise { id: string; nom: string; nomCommercial: string; secteur: string; ville: string; site: string; tel: string; franchiseur: string; modeLivraison: string; activite: string; statut: Statut; notes: string; activites: Activite[];
   // ── SIREN + adresse postale du siège : champs PERMANENTS (fiche À propos,
@@ -2852,7 +2852,7 @@ const FIXES_RENOUV: Record<string, number> = {
   "Dernier loyer paye le": 17, "Echeance payee souhaitee (a saisir)": 18, "VR dossier HT": 19,
   "VR / scooter HT": 20, "A empiler du dossier HT": 21, "Statut du retour": 23, "Date de signature": 25,
   "SIREN": 38, "Fiabilite de la VR": 42, "Loyer mensuel TTC": 45, "Scooters": 46,
-  "Loyer financier HT (W)": 50, "Capital finance net (P)": 55, "Batt. supp.": 58,
+  "Loyer financier HT (W)": 50, "Capital finance net (P)": 55, "Taux annuel (TEG)": 57, "Batt. supp.": 58,
   "Telephone": 10, "Contact": 11, "E-mail": 37,
 };
 const parserContratsBase = (lignes: string[][]): LigneRenouv[] => {
@@ -2870,7 +2870,7 @@ const parserContratsBase = (lignes: string[][]): LigneRenouv[] => {
     cTTC = col("Loyer mensuel TTC"), cVR = col("VR dossier HT"), cVRS = col("VR / scooter HT"),
     cEmp = col("A empiler du dossier HT"), cFiab = col("Fiabilite de la VR"), cRetour = col("Statut du retour"),
     cSign = col("Date de signature"), cDer = col("Dernier loyer paye le"), cEch = col("Echeance payee souhaitee (a saisir)"),
-    cCap = col("Capital finance net (P)"), cW = col("Loyer financier HT (W)"), cBatt = col("Batt. supp."),
+    cCap = col("Capital finance net (P)"), cW = col("Loyer financier HT (W)"), cBatt = col("Batt. supp."), cTaux = col("Taux annuel (TEG)"),
     cDebut = col("Debut du contrat (1er loyer)"), cFin = col("Fin du contrat"), cTelR = col("Telephone"), cContactR = col("Contact"), cMailR = col("E-mail");
   if (cDossier < 0 || cCode < 0) return [];
   const out: LigneRenouv[] = [];
@@ -2907,6 +2907,7 @@ const parserContratsBase = (lignes: string[][]): LigneRenouv[] => {
         dernierLoyer: dDer ? g(l, cDer).replace(/(\d{4})-(\d{2})-(\d{2}).*/, "$3/$2/$1") : undefined,
         echeancePayes: echPayes, capitalNet: numSheetContrats(g(l, cCap)),
         loyerFin: numSheetContrats(g(l, cW)), battSupp: numSheetContrats(g(l, cBatt)),
+        tauxAnnuel: numSheetContrats(g(l, cTaux)),
         debutIso: isoDepuisDate(g(l, cDebut)),
         majLe: dateParis(),
       },
@@ -2968,8 +2969,21 @@ function DetailRenouv({ r }: { r: RenouvData }) {
   const eur = (n?: number) => (n === undefined || n === null || Number.isNaN(n) ? "—" : Math.round(n).toLocaleString("fr-FR") + " € HT");
   const duree = r.duree || 49;
   const soldé = payes >= duree;
-  const taux = (r.capitalNet !== undefined && r.vr !== undefined)
+  // Taux du simulateur : calibration sur la VR de référence du Sheet, SAUF
+  // si elle déraille (taux implicite aberrant : contrat jeune avec VR ~ capital,
+  // dossier non démarré, VR du Sheet hors de la courbe). Dans ces cas on
+  // utilise le TAUX RÉEL du contrat (colonne « Taux annuel » du Sheet), qui
+  // donne une courbe toujours cohérente. La calibration reste exacte au point
+  // de référence quand elle est saine.
+  const iSheet = r.tauxAnnuel && r.tauxAnnuel > 0 ? r.tauxAnnuel / 100 / 12 : undefined;
+  let taux = (r.capitalNet !== undefined && r.vr !== undefined)
     ? calibrerTauxVR(r.capitalNet, r.loyerFin || 0, r.echeancePayes || r.loyersPayes || 1, r.vr) : 0;
+  let noteTaux = "";
+  if (iSheet !== undefined && (taux === 0 || taux > iSheet * 1.6 || taux < iSheet * 0.6)) {
+    taux = iSheet; noteTaux = "taux contrat";
+  } else if (iSheet === undefined && taux > 0.02) {
+    noteTaux = "peu fiable";
+  }
   const vrSim = soldé ? 0 : vrSimulee(r.capitalNet || 0, r.loyerFin || 0, taux, payes);
   const vrScootSim = (r.scooters || 1) > 0 ? vrSim / (r.scooters || 1) : vrSim;
   const empilerSim = vrSim - (r.reprise || 0);
@@ -3007,7 +3021,7 @@ function DetailRenouv({ r }: { r: RenouvData }) {
           {r.capitalNet !== undefined && r.loyerFin !== undefined && (
             <div className="mt-2 rounded-xl border border-cyan-200 bg-cyan-50/60 p-2.5">
               <div className="mb-1.5 flex items-center justify-between gap-2">
-                <span className="text-[9.5px] font-black uppercase tracking-wider text-cyan-700 min-w-0 truncate">🧮 Simulateur VR (comme le Sheet)</span>
+                <span className="text-[9.5px] font-black uppercase tracking-wider text-cyan-700 min-w-0 truncate">🧮 Simulateur VR (comme le Sheet){noteTaux && <span className="ml-1 normal-case text-amber-600" title={noteTaux === "taux contrat" ? "Taux implicite aberrant au point de référence : la courbe utilise le taux réel du contrat (colonne Taux annuel du Sheet) — la VR simulée peut différer légèrement de la VR du Sheet à cette échéance." : "Taux implicite aberrant et taux du contrat absent du Sheet : simulation peu fiable."}>⚠️ {noteTaux === "taux contrat" ? "taux du contrat (" + r.tauxAnnuel + " %/an)" : "peu fiable"}</span>}</span>
                 {payes !== reference && (
                   <button onClick={() => setPayes(reference)} className="rounded-lg bg-white px-2 py-0.5 text-[9px] font-bold text-cyan-700 ring-1 ring-cyan-200 hover:bg-cyan-100">↺ Réinitialiser</button>
                 )}
