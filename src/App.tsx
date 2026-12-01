@@ -49,7 +49,7 @@ interface ContratLigne { pack: string; modele: string; num: string; dateDebut: s
 // « Base contrats U'MOB » (colonnes Renouvellements + Données de calcul).
 interface RenouvData {
   bien?: string; scooters?: number; loyersPayes?: number; duree?: number;
-  loyerTTC?: number; vr?: number; vrScooter?: number; empiler?: number;
+  loyerTTC?: number; loyerMat?: number; vr?: number; vrScooter?: number; empiler?: number;
   reprise?: number; fiabilite?: string; etatDossier?: string; prio?: string;
   retour?: string; signature?: string; dernierLoyer?: string;
   echeancePayes?: number; capitalNet?: number; loyerFin?: number;
@@ -2884,6 +2884,7 @@ const FIXES_RENOUV: Record<string, number> = {
   "VR / scooter HT": 20, "A empiler du dossier HT": 21, "Statut du retour": 23, "Date de signature": 25,
   "SIREN": 38, "Fiabilite de la VR": 42, "Loyer mensuel TTC": 45, "Scooters": 46,
   "Loyer financier HT (W)": 50, "Capital finance net (P)": 55, "Taux annuel (TEG)": 57, "Batt. supp.": 58,
+  "Loyer matériel HT": 13,
   "Telephone": 10, "Contact": 11, "E-mail": 37,
 };
 const parserContratsBase = (lignes: string[][]): LigneRenouv[] => {
@@ -2902,6 +2903,7 @@ const parserContratsBase = (lignes: string[][]): LigneRenouv[] => {
     cEmp = col("A empiler du dossier HT"), cFiab = col("Fiabilite de la VR"), cRetour = col("Statut du retour"),
     cSign = col("Date de signature"), cDer = col("Dernier loyer paye le"), cEch = col("Echeance payee souhaitee (a saisir)"),
     cCap = col("Capital finance net (P)"), cW = col("Loyer financier HT (W)"), cBatt = col("Batt. supp."), cTaux = col("Taux annuel (TEG)"),
+    cLoyerMat = col("Loyer matériel HT"),
     cDebut = col("Debut du contrat (1er loyer)"), cFin = col("Fin du contrat"), cTelR = col("Telephone"), cContactR = col("Contact"), cMailR = col("E-mail");
   if (cDossier < 0 || cCode < 0) return [];
   const out: LigneRenouv[] = [];
@@ -2929,6 +2931,7 @@ const parserContratsBase = (lignes: string[][]): LigneRenouv[] => {
         scooters: numSheetContrats(g(l, cScoot)),
         loyersPayes: payes, duree: numSheetContrats(g(l, cDuree)),
         loyerTTC: numSheetContrats(g(l, cTTC)),
+        loyerMat: numSheetContrats(g(l, cLoyerMat)),
         vr, vrScooter: numSheetContrats(g(l, cVRS)), empiler: emp,
         reprise: (vr !== undefined && emp !== undefined) ? vr - emp : undefined,
         fiabilite: g(l, cFiab) || undefined, etatDossier: g(l, cEtatD) || undefined,
@@ -3057,6 +3060,7 @@ function DetailRenouv({ r }: { r: RenouvData }) {
           <div className="grid grid-cols-2 gap-x-3">
             <Ligne l="Bien financé" v={r.bien || "—"} />
             <Ligne l="Loyers payés" v={(r.loyersPayes ?? "—") + " / " + (r.duree || "—")} />
+            <Ligne l="Loyer matériel HT" v={r.loyerMat ? r.loyerMat.toLocaleString("fr-FR") + " €" : "—"} />
             <Ligne l="Loyer mensuel TTC" v={r.loyerTTC ? r.loyerTTC.toLocaleString("fr-FR") + " €" : "—"} />
             <Ligne l="État du dossier" v={r.etatDossier || "—"} c={r.etatDossier === "Sain" ? "text-emerald-600 font-bold" : r.etatDossier ? "text-amber-600 font-bold" : ""} />
             <Ligne l="Statut du retour" v={r.retour || "—"} />
