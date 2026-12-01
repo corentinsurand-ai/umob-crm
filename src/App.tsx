@@ -14,6 +14,20 @@ import type { DevisResume } from "./devis";
 // ferme donc que si le mousedown a AUSSI commencé sur le fond (vrai clic
 // « hors de la fenêtre »), jamais pendant une sélection de texte qui déborde.
 let fondMouseDown: unknown = null;
+function hrefFiche(type: string, id: string) {
+  return "#/" + type + "/" + encodeURIComponent(id);
+}
+/* Vrais <a href> : clic gauche simple = comportement normal, clic droit /
+   Ctrl+clic / clic molette = « Ouvrir dans un nouvel onglet » (URL #/type/id). */
+function clicLien(ouvrir: () => void) {
+  return (ev: React.MouseEvent<HTMLElement>) => {
+    if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    ouvrir();
+  };
+}
+
 const fermerAuClicFond = (fermer: () => void) => ({
   onMouseDown: (ev: React.MouseEvent) => { fondMouseDown = ev.target; },
   onClick: (ev: React.MouseEvent) => { if (ev.target === ev.currentTarget && fondMouseDown === ev.currentTarget) fermer(); },
@@ -1705,23 +1719,23 @@ function Modale({
                 </div>
                 {/* Cliquer un contact ouvre sa PAGE RECORD (pas son édition). */}
                 {contactsEntreprise(ent.id).map((c) => (
-                  <button key={c.id} onClick={() => onOuvreFiche({ type: "contact", id: c.id })}
+                  <a key={c.id} href={hrefFiche("contact", c.id)} onClick={clicLien(() => onOuvreFiche({ type: "contact", id: c.id }))}
                     className="flex w-full items-center justify-between rounded-lg px-2 py-1 text-left hover:bg-white">
                     <span className="text-[12px] font-semibold text-slate-700">{c.prenom} {c.nom} <span className="text-slate-400">· {c.role}</span></span>
                     <span className="text-[10px] font-bold text-cyan-600">›</span>
-                  </button>
+                  </a>
                 ))}
                 <div className="mb-1.5 mt-3 text-[11px] font-black uppercase tracking-wider text-slate-400">Deals ({dealsEntreprise(ent.id).length})</div>
                 {/* Chaque deal ouvre sa page record (la modale se ferme). */}
                 {dealsEntreprise(ent.id).map((d) => (
-                  <button key={d.id} onClick={() => onOuvreFiche({ type: "deal", id: d.id })}
+                  <a key={d.id} href={hrefFiche("deal", d.id)} onClick={clicLien(() => onOuvreFiche({ type: "deal", id: d.id }))}
                     className="flex w-full items-center justify-between rounded-lg px-2 py-1 text-left hover:bg-white">
                     <span className="text-[12px] font-semibold text-slate-700">{d.nom}</span>
                     <span className="flex items-center gap-2">
                       <Badge texte={d.etape} couleur={couleurEtape(d.etape)} />
                       <span className="text-[11px] font-black text-slate-600">{d.montant} k€</span>
                     </span>
-                  </button>
+                  </a>
                 ))}
               </div>
             )}
@@ -1779,10 +1793,10 @@ function Modale({
             {ctc.entrepriseIds.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1">
                 {ctc.entrepriseIds.map((eid) => (
-                  <button key={eid} onClick={() => onOuvreFiche({ type: "entreprise", id: eid })}
+                  <a key={eid} href={hrefFiche("entreprise", eid)} onClick={clicLien(() => onOuvreFiche({ type: "entreprise", id: eid }))}
                     className="text-[11px] font-bold text-cyan-600 hover:underline">
                     → {etat.entreprises.find((x) => x.id === eid)?.nom}
-                  </button>
+                  </a>
                 ))}
               </div>
             )}
@@ -2428,13 +2442,13 @@ function Chronologie({ events, onOuvre, contacts, deals, onSupprimer, onMaj, onO
                 {ev.echeance && <Badge texte={`échéance ${ev.echeance}${ev.heureEche ? " · " + ev.heureEche : ""}`} couleur={meta.couleur} />}
                 {/* Lien vers le contact rattaché à l'activité (ouvre la modale). */}
                 {ct && (
-                  <button onClick={() => onOuvre({ type: "contact", id: ct.id })}
-                    className="truncate font-semibold text-cyan-600 hover:underline">👤 {ct.prenom} {ct.nom}</button>
+                  <a href={hrefFiche("contact", ct.id)} onClick={clicLien(() => onOuvre({ type: "contact", id: ct.id }))}
+                    className="truncate font-semibold text-cyan-600 hover:underline">👤 {ct.prenom} {ct.nom}</a>
                 )}
                 {/* Lien vers le deal rattaché à l'activité (ouvre la modale deal). */}
                 {(dd || ev.deal) && (
-                  <button onClick={() => onOuvre({ type: "deal", id: (dd || ev.deal!).id })}
-                    className="truncate font-semibold text-cyan-600 hover:underline">{(dd || ev.deal!).nom}</button>
+                  <a href={hrefFiche("deal", (dd || ev.deal!).id)} onClick={clicLien(() => onOuvre({ type: "deal", id: (dd || ev.deal!).id }))}
+                    className="truncate font-semibold text-cyan-600 hover:underline">{(dd || ev.deal!).nom}</a>
                 )}
               </div>
             </div>
@@ -3231,17 +3245,17 @@ function VoletRecherche({ q, etat, onOuvre }: { q: string; etat: Etat; onOuvre: 
     return { rEnt, rCt, rDvTop, rDe, rAcTop, nb, entParId };
   }, [q, etat]);
   const { rEnt, rCt, rDvTop, rDe, rAcTop, nb, entParId } = res;
-  const G = ({ titre, items }: { titre: string; items: { cle: string; nom: string; sub?: string; droite?: string; go: () => void }[] }) => (
+  const G = ({ titre, items }: { titre: string; items: { cle: string; nom: string; sub?: string; droite?: string; lien?: string; go: () => void }[] }) => (
     items.length === 0 ? null : (
       <div>
         <div className="px-3 py-1 text-[9.5px] font-bold uppercase tracking-wider text-slate-400 bg-slate-50/80">{titre} ({items.length})</div>
         {items.map((it) => (
-          <button key={it.cle} onClick={it.go} className="w-full flex items-center gap-2 px-3 py-1.5 text-left text-[11.5px] hover:bg-cyan-50 cursor-pointer">
+          <a key={it.cle} href={it.lien} onClick={(ev) => { ev.stopPropagation(); if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return; ev.preventDefault(); it.go(); }} className="w-full flex items-center gap-2 px-3 py-1.5 text-left text-[11.5px] hover:bg-cyan-50 cursor-pointer">
             <span className="flex-1 truncate font-semibold text-slate-800">{it.nom}</span>
             {it.sub && <span className="truncate text-[10px] text-slate-400">{it.sub}</span>}
             {it.droite && <span className="text-[10px] text-slate-500">{it.droite}</span>}
             <span className="text-cyan-600">↗</span>
-          </button>
+          </a>
         ))}
       </div>
     )
@@ -3253,11 +3267,11 @@ function VoletRecherche({ q, etat, onOuvre }: { q: string; etat: Etat; onOuvre: 
       </div>
       <div className="max-h-80 divide-y divide-slate-100 overflow-auto">
         {nb === 0 && <p className="px-3 py-5 text-center text-xs text-slate-400">Aucun résultat — essaie un nom, un n° de devis ou un téléphone.</p>}
-        <G titre="🏢 Entreprises" items={rEnt.map((e) => ({ cle: "e" + e.id, nom: e.nomCommercial || e.nom, sub: e.nomCommercial ? e.nom : undefined, droite: [e.ville, e.tel].filter(Boolean).join(" · "), go: () => onOuvre({ type: "entreprise", id: e.id }) }))} />
-        <G titre="👥 Contacts" items={rCt.map((c) => ({ cle: "c" + c.id, nom: c.prenom + " " + c.nom, sub: c.role || undefined, droite: [entParId.get(c.entrepriseIds[0] || "")?.nomCommercial || entParId.get(c.entrepriseIds[0] || "")?.nom, c.tel].filter(Boolean).join(" · "), go: () => onOuvre({ type: "contact", id: c.id }) }))} />
-        <G titre="🧾 Devis" items={rDvTop.map((x) => ({ cle: "d" + x.dv.id, nom: (x.dv.resume?.numOffre || "—") + " — " + x.entNom, droite: (x.dv.resume?.loyerMensuelHT ? Math.round(x.dv.resume.loyerMensuelHT).toLocaleString("fr-FR") + " €/mois" : "") + (x.dv.statut === "accepte" ? " 🎉" : x.dv.statut === "envoye" ? " ✅" : ""), go: () => onOuvre({ type: "entreprise", id: x.entId }) }))} />
-        <G titre="🎯 Deals" items={rDe.map((d) => ({ cle: "k" + d.id, nom: d.nom, sub: d.etape, droite: d.montant ? d.montant.toLocaleString("fr-FR") + " €/mois" : undefined, go: () => onOuvre({ type: "deal", id: d.id }) }))} />
-        <G titre="🎧 Activités" items={rAcTop.map((x, i) => ({ cle: "a" + i + x.e.id, nom: x.a.texte, droite: (x.e.nomCommercial || x.e.nom) + (x.a.date ? " · " + x.a.date : ""), go: () => onOuvre({ type: "entreprise", id: x.e.id }) }))} />
+        <G titre="🏢 Entreprises" items={rEnt.map((e) => ({ cle: "e" + e.id, nom: e.nomCommercial || e.nom, sub: e.nomCommercial ? e.nom : undefined, droite: [e.ville, e.tel].filter(Boolean).join(" · "), lien: hrefFiche("entreprise", e.id), go: () => onOuvre({ type: "entreprise", id: e.id }) }))} />
+        <G titre="👥 Contacts" items={rCt.map((c) => ({ cle: "c" + c.id, nom: c.prenom + " " + c.nom, sub: c.role || undefined, droite: [entParId.get(c.entrepriseIds[0] || "")?.nomCommercial || entParId.get(c.entrepriseIds[0] || "")?.nom, c.tel].filter(Boolean).join(" · "), lien: hrefFiche("contact", c.id), go: () => onOuvre({ type: "contact", id: c.id }) }))} />
+        <G titre="🧾 Devis" items={rDvTop.map((x) => ({ cle: "d" + x.dv.id, nom: (x.dv.resume?.numOffre || "—") + " — " + x.entNom, droite: (x.dv.resume?.loyerMensuelHT ? Math.round(x.dv.resume.loyerMensuelHT).toLocaleString("fr-FR") + " €/mois" : "") + (x.dv.statut === "accepte" ? " 🎉" : x.dv.statut === "envoye" ? " ✅" : ""), lien: hrefFiche("entreprise", x.entId), go: () => onOuvre({ type: "entreprise", id: x.entId }) }))} />
+        <G titre="🎯 Deals" items={rDe.map((d) => ({ cle: "k" + d.id, nom: d.nom, sub: d.etape, droite: d.montant ? d.montant.toLocaleString("fr-FR") + " €/mois" : undefined, lien: hrefFiche("deal", d.id), go: () => onOuvre({ type: "deal", id: d.id }) }))} />
+        <G titre="🎧 Activités" items={rAcTop.map((x, i) => ({ cle: "a" + i + x.e.id, nom: x.a.texte, droite: (x.e.nomCommercial || x.e.nom) + (x.a.date ? " · " + x.a.date : ""), lien: hrefFiche("entreprise", x.e.id), go: () => onOuvre({ type: "entreprise", id: x.e.id }) }))} />
       </div>
     </div>
   );
@@ -3868,7 +3882,7 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
             {contacts.length === 0 && <div className="text-[11.5px] text-slate-400">Aucun contact rattaché.</div>}
             <div className="space-y-1">
               {contacts.map((c) => (
-                <button key={c.id} onClick={() => onOuvreFiche({ type: "contact", id: c.id })}
+                <a key={c.id} href={hrefFiche("contact", c.id)} onClick={clicLien(() => onOuvreFiche({ type: "contact", id: c.id }))}
                   className="flex w-full items-center gap-2 rounded-xl px-1.5 py-1.5 text-left hover:bg-slate-50">
                   {/* Avatar rond avec les initiales du contact. */}
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-cyan-100 to-teal-100 text-[11px] font-black text-cyan-700 ring-1 ring-cyan-200/60">
@@ -3882,7 +3896,7 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
                     {c.email && <span className="mt-0.5 block truncate text-[10.5px] font-medium text-slate-500">✉️ {c.email}</span>}
                     {c.tel && <span className="block truncate text-[10.5px] font-medium text-slate-500">📞 {c.tel}</span>}
                   </span>
-                </button>
+                </a>
               ))}
             </div>
           </CarteFiche>
@@ -3894,14 +3908,14 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
             {deals.length === 0 && <div className="text-[11.5px] text-slate-400">Aucun deal en cours.</div>}
             <div className="space-y-1">
               {deals.map((d) => (
-                <button key={d.id} onClick={() => onOuvreFiche({ type: "deal", id: d.id })}
+                <a key={d.id} href={hrefFiche("deal", d.id)} onClick={clicLien(() => onOuvreFiche({ type: "deal", id: d.id }))}
                   className="w-full rounded-xl px-1.5 py-1.5 text-left hover:bg-slate-50">
                   <span className="block truncate text-[12px] font-bold text-slate-700">{d.nom}</span>
                   <span className="mt-0.5 flex items-center gap-2">
                     <Badge texte={d.etape} couleur={couleurEtape(d.etape)} />
                     <span className="text-[11px] font-black text-slate-600">{d.montant} k€</span>
                   </span>
-                </button>
+                </a>
               ))}
             </div>
           </CarteFiche>
@@ -4032,7 +4046,7 @@ function FicheContact({ etat, id, onRetour, onOuvre, onOuvreFiche }: {
               ex. franchisé multi-sites). Chaque carte est cliquable. */}
           <CarteFiche titre={`Entreprises (${entreprises.length})`}>
             {entreprises.length > 0 ? entreprises.map((en) => (
-              <button key={en.id} onClick={() => onOuvreFiche({ type: "entreprise", id: en.id })}
+              <a key={en.id} href={hrefFiche("entreprise", en.id)} onClick={clicLien(() => onOuvreFiche({ type: "entreprise", id: en.id }))}
                 className="flex w-full items-center gap-2 rounded-xl px-1.5 py-1.5 text-left hover:bg-slate-50">
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[10px] font-black text-white"
                   style={{ background: "linear-gradient(135deg,#0ea5e9,#14b8a6)" }}>
@@ -4042,7 +4056,7 @@ function FicheContact({ etat, id, onRetour, onOuvre, onOuvreFiche }: {
                   <span className="block truncate text-[12px] font-bold text-slate-700">{en.nom}</span>
                   <span className="block truncate text-[10px] text-slate-400">{en.ville}</span>
                 </span>
-              </button>
+              </a>
             )) : (
               <div className="text-[11.5px] text-slate-400">Aucune entreprise rattachée.</div>
             )}
@@ -4054,14 +4068,14 @@ function FicheContact({ etat, id, onRetour, onOuvre, onOuvreFiche }: {
             {deals.length === 0 && <div className="text-[11.5px] text-slate-400">Aucun deal en cours.</div>}
             <div className="space-y-1">
               {deals.map((d) => (
-                <button key={d.id} onClick={() => onOuvreFiche({ type: "deal", id: d.id })}
+                <a key={d.id} href={hrefFiche("deal", d.id)} onClick={clicLien(() => onOuvreFiche({ type: "deal", id: d.id }))}
                   className="w-full rounded-xl px-1.5 py-1.5 text-left hover:bg-slate-50">
                   <span className="block truncate text-[12px] font-bold text-slate-700">{d.nom}</span>
                   <span className="mt-0.5 flex items-center gap-2">
                     <Badge texte={d.etape} couleur={couleurEtape(d.etape)} />
                     <span className="text-[11px] font-black text-slate-600">{d.montant} k€</span>
                   </span>
-                </button>
+                </a>
               ))}
             </div>
           </CarteFiche>
@@ -4170,7 +4184,7 @@ function FicheDeal({ etat, id, onRetour, onOuvre, onOuvreFiche, onModifie }: {
           <div className="col-roulette space-y-4">
             <CarteFiche titre="Entreprise">
               {entreprise ? (
-                <button onClick={() => onOuvreFiche({ type: "entreprise", id: entreprise.id })}
+                <a href={hrefFiche("entreprise", entreprise.id)} onClick={clicLien(() => onOuvreFiche({ type: "entreprise", id: entreprise.id }))}
                   className="flex w-full items-center gap-2 rounded-xl px-1.5 py-1.5 text-left hover:bg-slate-50">
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[10px] font-black text-white"
                     style={{ background: "linear-gradient(135deg,#0ea5e9,#14b8a6)" }}>
@@ -4180,13 +4194,13 @@ function FicheDeal({ etat, id, onRetour, onOuvre, onOuvreFiche, onModifie }: {
                     <span className="block truncate text-[12px] font-bold text-slate-700">{entreprise.nom}</span>
                     <span className="block truncate text-[10px] text-slate-400">{entreprise.ville}</span>
                   </span>
-                </button>
+                </a>
               ) : <div className="text-[11.5px] text-slate-400">Aucune entreprise rattachée.</div>}
             </CarteFiche>
 
             <CarteFiche titre="Contact">
               {contact ? (
-                <button onClick={() => onOuvreFiche({ type: "contact", id: contact.id })}
+                <a href={hrefFiche("contact", contact.id)} onClick={clicLien(() => onOuvreFiche({ type: "contact", id: contact.id }))}
                   className="flex w-full items-center gap-2 rounded-xl px-1.5 py-1.5 text-left hover:bg-slate-50">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-cyan-100 to-teal-100 text-[11px] font-black text-cyan-700 ring-1 ring-cyan-200/60">
                     {contact.prenom[0]}{contact.nom[0]}
@@ -4195,7 +4209,7 @@ function FicheDeal({ etat, id, onRetour, onOuvre, onOuvreFiche, onModifie }: {
                     <span className="block truncate text-[12px] font-bold text-slate-700">{contact.prenom} {contact.nom}</span>
                     <span className="block truncate text-[10px] text-slate-400">{contact.role}</span>
                   </span>
-                </button>
+                </a>
               ) : <div className="text-[11.5px] text-slate-400">Aucun contact référent.</div>}
             </CarteFiche>
 
@@ -5095,7 +5109,7 @@ function VueDashboard({ etat, onOuvre }: { etat: Etat; onOuvre: (c: Cible) => vo
             {aSurveiller.map((d) => {
               const e = etat.entreprises.find((x) => x.id === d.entrepriseId);
               return (
-                <button key={d.id} onClick={() => onOuvre({ type: "deal", id: d.id })}
+                <a key={d.id} href={hrefFiche("deal", d.id)} onClick={clicLien(() => onOuvre({ type: "deal", id: d.id }))}
                   className="flex w-full items-center gap-3 rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2 text-left hover:bg-slate-100">
                   <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: couleurEtape(d.etape) }} />
                   <span className="flex-1">
@@ -5103,7 +5117,7 @@ function VueDashboard({ etat, onOuvre }: { etat: Etat; onOuvre: (c: Cible) => vo
                     <span className="block text-[10.5px] text-slate-400">{e?.nom} · {d.nom}</span>
                   </span>
                   <Badge texte={d.echeance || "—"} couleur={couleurEtape(d.etape)} />
-                </button>
+                </a>
               );
             })}
           </div>
@@ -5357,7 +5371,7 @@ function VueEntreprises({ etat, recherche, onOuvre, onModifie }: { etat: Etat; r
                       {e.nom.slice(0, 2).toUpperCase()}
                     </span>
                     <span>
-                      <span className="block text-[12.5px] font-bold text-slate-800">{e.nom}</span>
+                      <a href={hrefFiche("entreprise", e.id)} onClick={(ev) => { ev.stopPropagation(); if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return; ev.preventDefault(); onOuvre({ type: "entreprise", id: e.id }); }} title="Clic droit : ouvrir dans un nouvel onglet" className="block text-[12.5px] font-bold text-slate-800 hover:text-cyan-700">{e.nom}</a>
                     </span>
                   </span>
                 </td>
@@ -5443,7 +5457,7 @@ function VueContacts({ etat, recherche, onOuvre }: { etat: Etat; recherche: stri
               <tr key={c.id} onClick={() => onOuvre({ type: "contact", id: c.id })}
                 className="cursor-pointer border-b border-slate-50 last:border-0 hover:bg-slate-50">
                 <td className="px-4 py-2.5">
-                  <span className="text-[12.5px] font-bold text-slate-800">{c.prenom} {c.nom}</span>
+                  <a href={hrefFiche("contact", c.id)} onClick={(ev) => { ev.stopPropagation(); if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return; ev.preventDefault(); onOuvre({ type: "contact", id: c.id }); }} title="Clic droit : ouvrir dans un nouvel onglet" className="text-[12.5px] font-bold text-slate-800 hover:text-cyan-700">{c.prenom} {c.nom}</a>
                   <span className="block text-[10.5px] text-slate-400">{c.role}</span>
                 </td>
                 <td className="px-4 py-2.5">
@@ -5451,8 +5465,8 @@ function VueContacts({ etat, recherche, onOuvre }: { etat: Etat; recherche: stri
                       stopPropagation évite de déclencher le clic de la ligne.
                       Un contact multi-comptes affiche tous ses liens. */}
                   {es.length > 0 ? es.map((en) => (
-                    <button key={en.id} onClick={(ev) => { ev.stopPropagation(); onOuvre({ type: "entreprise", id: en.id }); }}
-                      className="mr-1.5 text-[12px] font-semibold text-cyan-600 hover:underline">{en.nom}</button>
+                    <a key={en.id} href={hrefFiche("entreprise", en.id)} onClick={(ev) => { ev.stopPropagation(); if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return; ev.preventDefault(); onOuvre({ type: "entreprise", id: en.id }); }}
+                      className="mr-1.5 text-[12px] font-semibold text-cyan-600 hover:underline">{en.nom}</a>
                   )) : <span className="text-[12px] text-slate-400">—</span>}
                 </td>
                 <td className="whitespace-nowrap px-4 py-2.5 text-[12.5px] text-slate-500">{c.email || "—"}</td>
@@ -5542,20 +5556,20 @@ function VueDeals({ etat, recherche, onOuvre, monEmail }: { etat: Etat; recherch
               <tr key={d.id} onClick={() => onOuvre({ type: "deal", id: d.id })}
                 className="cursor-pointer border-b border-slate-50 last:border-0 hover:bg-slate-50">
                 <td className="px-4 py-2.5">
-                  <span className="text-[12.5px] font-bold text-slate-800">{d.nom}</span>
+                  <a href={hrefFiche("deal", d.id)} onClick={(ev) => { ev.stopPropagation(); if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return; ev.preventDefault(); onOuvre({ type: "deal", id: d.id }); }} title="Clic droit : ouvrir dans un nouvel onglet" className="text-[12.5px] font-bold text-slate-800 hover:text-cyan-700">{d.nom}</a>
                   {/* Étape affichée aussi dans la cellule deal pour lisibilité mobile. */}
                 </td>
                 {/* …mais l'entreprise est un bouton séparé (stopPropagation). */}
                 <td className="px-4 py-2.5">
                   {e ? (
-                    <button onClick={(ev) => { ev.stopPropagation(); onOuvre({ type: "entreprise", id: e.id }); }}
-                      className="text-[12px] font-semibold text-cyan-600 hover:underline">{e.nom}</button>
+                    <a href={hrefFiche("entreprise", e.id)} onClick={(ev) => { ev.stopPropagation(); if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return; ev.preventDefault(); onOuvre({ type: "entreprise", id: e.id }); }}
+                      className="text-[12px] font-semibold text-cyan-600 hover:underline">{e.nom}</a>
                   ) : <span className="text-[12px] text-slate-400">—</span>}
                 </td>
                 <td className="px-4 py-2.5">
                   {c ? (
-                    <button onClick={(ev) => { ev.stopPropagation(); onOuvre({ type: "contact", id: c.id }); }}
-                      className="text-[12px] font-semibold text-cyan-600 hover:underline">{c.prenom} {c.nom}</button>
+                    <a href={hrefFiche("contact", c.id)} onClick={(ev) => { ev.stopPropagation(); if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return; ev.preventDefault(); onOuvre({ type: "contact", id: c.id }); }}
+                      className="text-[12px] font-semibold text-cyan-600 hover:underline">{c.prenom} {c.nom}</a>
                   ) : <span className="text-[12px] text-slate-400">—</span>}
                 </td>
                 <td className="whitespace-nowrap px-4 py-2.5"><span className="text-[11.5px] font-semibold text-slate-600" title={d.auteur || ""}>{qui(d)}</span></td>
@@ -5650,11 +5664,12 @@ function VuePipeline({ etat, recherche, onOuvre, onMove }: {
                   /* Carte draggable : on mémorise l'id au moment de la prise.
                      Un simple clic (sans drag) ouvre la page record du deal
                      (l'édition rapide reste possible via ✎ Modifier). */
-                  <div key={d.id}
+                  <a key={d.id}
                     draggable
                     onDragStart={() => setDragId(d.id)}
-                    onClick={() => onOuvre({ type: "deal", id: d.id })}
-                    className="cursor-pointer rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition-shadow hover:shadow-md">
+                    href={hrefFiche("deal", d.id)}
+                    onClick={clicLien(() => onOuvre({ type: "deal", id: d.id }))}
+                    className="block cursor-pointer rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition-shadow hover:shadow-md">
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate text-[12.5px] font-bold text-slate-800">{d.nom}</span>
                       <span className="text-[12px] font-black" style={{ color: col.couleur }}>{d.montant} k€</span>
@@ -5667,7 +5682,7 @@ function VuePipeline({ etat, recherche, onOuvre, onMove }: {
                         {d.fait ? "Fait" : `${d.action} — ${d.echeance}`}
                       </div>
                     )}
-                  </div>
+                  </a>
                 );
               })}
               {/* Bouton « + Deal » ancré en bas de colonne grâce à mt-auto. */}
@@ -7203,7 +7218,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
                     <td className="px-3 py-1.5"><PrioBadgeRenouv r={r.renouv} /></td>
                     <td className="px-3 py-1.5 font-bold text-slate-700">
                       {fiche
-                        ? <button className="text-left text-cyan-700 hover:underline" title="Ouvrir la fiche (rattachement par code client EBP)" onClick={() => onOuvreFiche({ type: "entreprise", id: fiche.id })}>{fiche.nomCommercial || fiche.nom} <span className="font-mono text-[9.5px] text-slate-400">↗</span></button>
+                        ? <a className="text-left text-cyan-700 hover:underline" title="Ouvrir la fiche (rattachement par code client EBP) · clic droit : nouvel onglet" href={hrefFiche("entreprise", fiche.id)} onClick={clicLien(() => onOuvreFiche({ type: "entreprise", id: fiche.id }))}>{fiche.nomCommercial || fiche.nom} <span className="font-mono text-[9.5px] text-slate-400">↗</span></a>
                         : <span title={fiches.length > 1 ? fiches.length + " fiches partagent ce code EBP — ouvre-les via la recherche" : "Aucune fiche avec ce code client EBP en notes — aucun rattachement par nom"}>
                             <span className="text-slate-500">client non rattaché</span>{" "}<span className="font-mono text-[10px] text-slate-400">{r.code}</span>{fiches.length > 1 ? <span className="ml-1 rounded-full bg-amber-100 px-1.5 text-[9px] font-black text-amber-700">{fiches.length} fiches</span> : null}
                           </span>}
