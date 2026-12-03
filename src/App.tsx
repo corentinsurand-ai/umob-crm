@@ -1910,7 +1910,7 @@ function CarteFiche({ titre, icone, action, children }: { titre: string; icone?:
 // Une ligne « propriété » façon HubSpot : libellé à gauche, valeur à droite.
 // La valeur vide ("") s'affiche comme un tiret. `label` est renommé `libelle`
 // en paramètre pour ne pas écraser la constante `label` définie plus haut.
-function Prop({ label: libelle, valeur, icone }: { label: string; valeur: React.ReactNode; icone?: string }) {
+function Prop({ label: libelle, valeur, icone, copier }: { label: string; valeur: React.ReactNode; icone?: string; copier?: boolean }) {
   return (
     /* Propriété empilée façon HubSpot : libellé au-dessus, valeur en dessous,
        séparateur discret entre les lignes (maquette validée). break-words
@@ -1919,7 +1919,10 @@ function Prop({ label: libelle, valeur, icone }: { label: string; valeur: React.
       {icone && <span className="mt-0.5 text-[13px] opacity-70">{icone}</span>}
       <div className="min-w-0 flex-1">
         <div className="text-[9.5px] font-bold uppercase tracking-[0.08em] text-slate-400">{libelle}</div>
-        <div className="mt-0.5 break-words text-[13px] font-semibold text-slate-800">{valeur || "—"}</div>
+        <div className="mt-0.5 flex items-start gap-1">
+          <div className="min-w-0 flex-1 break-words text-[13px] font-semibold text-slate-800">{valeur || "—"}</div>
+          {copier && <CopierIco texte={String(valeur ?? "")} />}
+        </div>
       </div>
     </div>
   );
@@ -1930,14 +1933,31 @@ function Prop({ label: libelle, valeur, icone }: { label: string; valeur: React.
    qu'avant, mais chaque champ devient un vrai input sans ouvrir la modale. */
 const styleChampInline = "w-full rounded-lg border border-transparent bg-transparent px-1 py-0.5 -mx-1 text-[13px] font-semibold text-slate-800 outline-none transition-colors hover:border-slate-200 hover:bg-slate-50 focus:border-cyan-500 focus:bg-white";
 
+/* Petit bouton-icône « copier » (icône seule, pas de texte) placé à côté
+   d'une valeur (téléphone, e-mail) : copie dans le presse-papiers, coche ✓
+   1,5 s pour confirmer. Rien n'apparaît si la valeur est vide. */
+function CopierIco({ texte }: { texte: string }) {
+  const [ok, setOk] = useState(false);
+  if (!String(texte || "").trim()) return null;
+  return (
+    <button type="button" title="Copier" onClick={(ev) => {
+      ev.stopPropagation();
+      navigator.clipboard.writeText(String(texte)).then(() => { setOk(true); setTimeout(() => setOk(false), 1500); }).catch(() => {});
+    }} className="shrink-0 cursor-pointer rounded-md px-1 py-0.5 text-[12px] leading-none text-slate-300 transition-colors hover:bg-slate-100 hover:text-slate-600">{ok ? "✓" : "📋"}</button>
+  );
+}
+
 /* Propriété texte éditable « sur place » (inline), comme le panneau À propos
    de HubSpot : on clique dans la valeur et on tape directement. La valeur
    remonte au parent à chaque frappe (patch du champ modifié uniquement). */
-function PropTexte({ label: libelle, valeur, onChange }: { label: string; valeur: string; onChange: (v: string) => void }) {
+function PropTexte({ label: libelle, valeur, onChange, copier }: { label: string; valeur: string; onChange: (v: string) => void; copier?: boolean }) {
   return (
     <div className="min-w-0">
       <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{libelle}</div>
-      <input className={styleChampInline} value={valeur} onChange={(e) => onChange(e.target.value)} placeholder="—" />
+      <div className="flex items-center gap-1">
+        <input className={styleChampInline} value={valeur} onChange={(e) => onChange(e.target.value)} placeholder="—" />
+        {copier && <CopierIco texte={valeur} />}
+      </div>
     </div>
   );
 }
@@ -3481,7 +3501,7 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
               <PropSelect label="Franchiseur" valeur={e.franchiseur} options={OPTIONS_FRANCHISEUR} onChange={(v) => onModifie({ franchiseur: v })} />
               <PropSelect label="Mode de livraison" valeur={e.modeLivraison} options={OPTIONS_MODE_LIVRAISON} onChange={(v) => onModifie({ modeLivraison: v })} />
               <PropSelect label="Activité" valeur={e.activite} options={OPTIONS_ACTIVITE} onChange={(v) => onModifie({ activite: v })} />
-              <PropTexte label="Téléphone" valeur={e.tel} onChange={(v) => onModifie({ tel: v })} />
+              <PropTexte label="Téléphone" valeur={e.tel} onChange={(v) => onModifie({ tel: v })} copier />
               <PropTexte label="Site web" valeur={e.site} onChange={(v) => onModifie({ site: v })} />
               {/* Champs calculés : lecture seule. */}
               <Prop label="Pipeline actif" valeur={`${pipeline.toLocaleString("fr-FR")} €`} />
@@ -4029,8 +4049,8 @@ function FicheContact({ etat, id, onRetour, onOuvre, onOuvreFiche }: {
               <Prop label="Prénom" valeur={c.prenom} />
               <Prop label="Nom" valeur={c.nom} />
               <Prop label="Rôle" valeur={c.role} />
-              <Prop label="Email" valeur={c.email} />
-              <Prop label="Téléphone" valeur={c.tel} />
+              <Prop label="Email" valeur={c.email} copier />
+              <Prop label="Téléphone" valeur={c.tel} copier />
               <Prop label="Entreprises" valeur={entreprises.map((x) => x.nom).join(", ") || "—"} />
               <Prop label="Deals" valeur={String(deals.length)} />
               <Prop label="Pipeline actif" valeur={`${actifs.reduce((s, d) => s + d.montant, 0).toLocaleString("fr-FR")} €`} />
