@@ -334,10 +334,20 @@ const trouverClientSheet = (clients: ClientSheet[], nomLegal: string, enseigne: 
       || (villesOK && ens !== "" && ens.length >= 5 && !franchise && (ens === norme(base) || ens === norme(paren) || norme(c.nom).includes(ens)));
   });
 // (b accepte un Contact OU un ContactSimple de l'annuaire : seuls ces 4 champs comptent)
+// ⚠ Contacts GÉNÉRIQUES (« compta », « SAV », « accueil »…) : un match prénom+nom
+// seul ne peut JAMAIS les fusionner — ce sont des étiquettes de rôle, pas des
+// personnes physiques. Incident LVIA (03/12) : le « compta » de Mister Pizza
+// Beausoleil avait absorbé celui de La Pousseraie (email achats@lapousseraie.fr
+// affiché sur LVIA). Email ou téléphone identiques = toujours un vrai match ;
+// le nom seul ne suffit QUE pour un nom de personne, jamais pour un rôle.
+const NOM_CONTACT_GENERIQUE = /^(compta|comptabilite|comptable|facturation|facturation|factures|sav|contact|contacts|accueil|standard|standardiste|secretariat|secretaire|administration|administratif|admin|direction|dg|gerance|gestion|gestionnaire|bureau|commande|commandes|achat|achats|service|services|client|clients|comptoir|caisse|paie|rh|ressources humaines|assistant|assistante)$/i;
+const estContactGenerique = (a: { nom: string }, b: { nom: string }) =>
+  NOM_CONTACT_GENERIQUE.test((a.nom || "").trim()) || NOM_CONTACT_GENERIQUE.test((b.nom || "").trim());
 const memePersonne = (a: { prenom: string; nom: string; email: string; tel: string }, b: { prenom: string; nom: string; email: string; tel: string }) =>
   (a.email && b.email && a.email.toLowerCase() === b.email.toLowerCase()) ||
   (a.tel && b.tel && normTel(a.tel) === normTel(b.tel)) ||
-  (a.prenom.trim().toLowerCase() === b.prenom.trim().toLowerCase() &&
+  (!estContactGenerique(a, b) &&
+    a.prenom.trim().toLowerCase() === b.prenom.trim().toLowerCase() &&
     a.nom.trim().toLowerCase() === b.nom.trim().toLowerCase());
 
 // Détecte un nom de PERSONNE physique (ex. « ABDALAH SANOGO », « BOUTDARINE
