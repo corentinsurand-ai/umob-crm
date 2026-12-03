@@ -308,6 +308,16 @@ const cleDate = (d?: string): number => {
 };
 const aujourdhui = () => { const p = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }).split("-").map(Number); return p[0] * 10000 + p[1] * 100 + p[2]; }; // heure de Paris
 const ilYA = (jours: number) => aujourdhui() - jours; // approximatif en jours calendaires compacts (ok pour des tris 7/30 j)
+/* Date AFFICHÉE : toujours la vraie date de réalisation (dateISO jj/mm/aaaa),
+   « auj. » uniquement si l'activité EST d'aujourd'hui. Le libellé historique
+   `a.date` (« auj. » figé au moment de la création, ou l'heure pour les vieux
+   appels webhook) ne doit jamais être affiché tel quel : il ment dès le
+   lendemain. Repli sur a.date si dateISO est absent. */
+const dateAffiche = (a: ActiviteC): string => {
+  const iso = (a.dateISO || "").trim();
+  if (cleDate(iso)) return iso && cleDate(iso) === aujourdhui() ? "auj." : iso;
+  return (a.date || "").trim();
+};
 const dateLongue = () => new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" });
 
 /* ————— Détection du mode de livraison ————— RÈGLE ANTI-INVENTION : la valeur
@@ -614,7 +624,7 @@ function Conversations({ d, ajustements, onAjuste, filtre, onFiltre, playlists, 
                   <BadgeType a={a} />
                   <span className="text-[9.5px] font-bold text-slate-400">👤 {prenomDe(commercialDe(a), membres)}</span>
                 </div>
-                <div className="text-[10px] text-slate-400">{a.date} {a.heure || ""} · {a.directionAppel || "appel"} {a.dureeAppel ? "· " + a.dureeAppel : ""}</div>
+                <div className="text-[10px] text-slate-400">{dateAffiche(a)} {a.heure || ""} · {a.directionAppel || "appel"} {a.dureeAppel ? "· " + a.dureeAppel : ""}</div>
                 <div className="text-[11px] text-slate-500 line-clamp-2">{a.resumeIA || a.texte}</div>
               </button>
             ))}
@@ -625,7 +635,7 @@ function Conversations({ d, ajustements, onAjuste, filtre, onFiltre, playlists, 
             <div className="flex items-start justify-between gap-2 flex-wrap">
               <div>
                 <div className="text-sm font-bold text-slate-800">{actif.entreprise.nomCommercial || actif.entreprise.nom}</div>
-                <div className="text-[11px] text-slate-400">{actif.a.date} {actif.a.heure || ""} · {d.contactDe(actif.entreprise.id) || "contact à qualifier"} · {(actif.entreprise.ville || "ville à qualifier")} · 👤 {prenomDe(commercialDe(actif.a), membres)}</div>
+                <div className="text-[11px] text-slate-400">{dateAffiche(actif.a)} {actif.a.heure || ""} · {d.contactDe(actif.entreprise.id) || "contact à qualifier"} · {(actif.entreprise.ville || "ville à qualifier")} · 👤 {prenomDe(commercialDe(actif.a), membres)}</div>
               </div>
               <div className="flex items-center gap-2">
                 {badgeSentiment(actif.a.sentiment)}
@@ -972,7 +982,7 @@ function Insights({ d }: { d: ReturnType<typeof construire> }) {
         {d.analyses.filter((x) => x.a.sujets).length === 0 ? <div className="text-xs text-slate-400">Les sujets/signaux détectés par l'IA sur chaque appel apparaîtront ici.</div> : (
           <div className="space-y-1.5">
             {d.analyses.filter((x) => x.a.sujets).slice(0, 15).map(({ entreprise, a }, i) => (
-              <div key={i} className="text-[11px] text-slate-600 rounded-lg bg-slate-50 px-3 py-1.5"><b>{entreprise.nomCommercial || entreprise.nom}</b> · {a.date} — {a.sujets}</div>
+              <div key={i} className="text-[11px] text-slate-600 rounded-lg bg-slate-50 px-3 py-1.5"><b>{entreprise.nomCommercial || entreprise.nom}</b> · {dateAffiche(a)} — {a.sujets}</div>
             ))}
           </div>
         )}

@@ -629,12 +629,15 @@ export default async function handler(req: any, res: any) {
   const p2 = (n: number) => (n < 10 ? "0" : "") + n;
   const nowP = now.toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }).split("-").map(Number); // heure de Paris (Vercel tourne en UTC)
   const dateISO = p2(nowP[2]) + "/" + p2(nowP[1]) + "/" + nowP[0];
-  const date = now.toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hour12: false });
+  const heureTxt = now.toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hour12: false });
+  // `date` : libellé court « auj. » (convention du front) ; la VRAIE date de
+  // réalisation vit dans dateISO (jj/mm/aaaa) — ne jamais stocker l'heure ici.
+  const date = "auj.";
   const dureeTxt = duration ? Math.max(1, Math.round(duration / 60)) + " min" : "";
   const sens = entrant ? "entrant" : "sortant";
   const numAffiche = formaterTelFr(numeroClient);
   const act: any = {
-    date, dateISO, heure: date, type: "appel", appelId,
+    date, dateISO, heure: heureTxt, type: "appel", appelId,
     texte: "📞 Appel " + sens + (numeroClient ? (entrant ? " de " : " vers ") + numAffiche : "") + (dureeTxt ? " · " + dureeTxt : "") + (transcription ? "" : " (transcription en attente)"),
     numeroAppel: formaterTelFr(numeroClient), directionAppel: sens, dureeAppel: dureeTxt,
   };
