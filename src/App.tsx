@@ -3577,7 +3577,6 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
                 <Prop label="Pipeline actif" valeur={`${pipeline.toLocaleString("fr-FR")} €`} />
               </SectionAPropos>
             </div>
-            </div>
             {/* Les notes libres s'affichent en encart sous les propriétés. */}
               {e.notes && <p className="mt-2 whitespace-pre-wrap rounded-xl bg-slate-50 p-2.5 text-[12.5px] leading-relaxed text-slate-600">{e.notes}</p>}
             </CarteFiche>
