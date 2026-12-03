@@ -566,14 +566,20 @@ function Equipe({ d, etat, ajustements, onVoir, onOuvreFiche }: { d: ReturnType<
               </div>
               <div className="mt-2.5 flex flex-wrap gap-1">
                 {parType.map((x) => (
-                  <span key={x.t} className="rounded-full border border-slate-200 px-2 py-0.5 text-[9.5px] font-bold text-slate-500">{TYPE_LABEL[x.t]} · {x.n}</span>
+                  x.t === "suivi" ? (
+                    <button key={x.t} onClick={() => setDetail(detail && detail.m === m.id && detail.s === "suivis" ? null : { m: m.id, s: "suivis" })}
+                      title="Voir ses appels de suivi"
+                      className={"rounded-full px-2 py-0.5 text-[9.5px] font-bold transition-colors " + (detail && detail.m === m.id && detail.s === "suivis" ? "bg-cyan-700 text-white" : "border border-slate-200 text-slate-500 hover:border-cyan-400 hover:text-cyan-700")}>{TYPE_LABEL[x.t]} · {x.n} ▾</button>
+                  ) : (
+                    <span key={x.t} className="rounded-full border border-slate-200 px-2 py-0.5 text-[9.5px] font-bold text-slate-500">{TYPE_LABEL[x.t]} · {x.n}</span>
+                  )
                 ))}
                 {parType.length === 0 && <span className="text-[10px] text-slate-400">se remplira automatiquement avec les appels</span>}
               </div>
               <div className="mt-2.5 flex flex-wrap gap-1">
-                {([["deals", "🎯", mesDeals.length], ["suivis", "🔁", mesSuivis.length], ["taches", "✅", mesTaches.length], ["contacts", "📇", mesContacts.length]] as [string, string, number][]).map(([sec, ico, n]) => (
+                {([["deals", "🎯", mesDeals.length], ["taches", "✅", mesTaches.length], ["contacts", "📇", mesContacts.length]] as [string, string, number][]).map(([sec, ico, n]) => (
                   <button key={sec} onClick={() => setDetail(detail && detail.m === m.id && detail.s === sec ? null : { m: m.id, s: sec })}
-                    className={"rounded-full px-2 py-0.5 text-[9.5px] font-bold transition-colors " + (detail && detail.m === m.id && detail.s === sec ? "bg-cyan-700 text-white" : "border border-slate-200 text-slate-500 hover:border-cyan-400 hover:text-cyan-700")}>{ico} {n} {sec === "deals" ? "deal" + (n > 1 ? "s" : "") : sec === "suivis" ? "suivi" + (n > 1 ? "s" : "") : sec === "taches" ? "tâche" + (n > 1 ? "s" : "") : "contact" + (n > 1 ? "s" : "")}</button>
+                    className={"rounded-full px-2 py-0.5 text-[9.5px] font-bold transition-colors " + (detail && detail.m === m.id && detail.s === sec ? "bg-cyan-700 text-white" : "border border-slate-200 text-slate-500 hover:border-cyan-400 hover:text-cyan-700")}>{ico} {n} {sec === "deals" ? "deal" + (n > 1 ? "s" : "") : sec === "taches" ? "tâche" + (n > 1 ? "s" : "") : "contact" + (n > 1 ? "s" : "")}</button>
                 ))}
               </div>
               {detail && detail.m === m.id && (
