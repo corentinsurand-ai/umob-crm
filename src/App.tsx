@@ -1962,6 +1962,21 @@ function PropTexte({ label: libelle, valeur, onChange, copier }: { label: string
   );
 }
 
+/* Petit titre de section du panneau « À propos » : libellé discret
+   à gauche + filet qui prend le reste de la largeur (hiérarchie visuelle
+   des groupes Identité / Coordonnées / Activité). */
+function SectionAPropos({ titre, children }: { titre: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2 pt-1">
+        <span className="text-[9.5px] font-black uppercase tracking-[0.12em] text-slate-400">{titre}</span>
+        <div className="h-px flex-1 bg-slate-100" />
+      </div>
+      {children}
+    </div>
+  );
+}
+
 /* Idem en MENU DÉROULANT pour les champs normalisés (Franchiseur, Mode de
    livraison, Activité) : le petit chevron ▾ signale que la valeur se change
    sur place ; l'option « — » sert de valeur vide. */
@@ -3526,33 +3541,42 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
           <div className="col-roulette">
             <CarteFiche titre="À propos" icone="ℹ️">
               {/* Propriétés empilées, libellé au-dessus de la valeur. */}
-              <div className="space-y-2.5">
+              <div className="space-y-3.5">
               {/* Tous les champs sont éditables DIRECTEMENT dans le panneau
                   (comme les fiches HubSpot) : texte libre ou menu déroulant,
-                  sans passer par la modale ✎ Modifier. Les 3 champs normalisés
-                  seront à terme remplis automatiquement par l'analyse des
-                  conversations ou une recherche internet sur l'entreprise. */}
+                  sans passer par la modale ✎ Modifier. Les champs sont
+                  regroupés en sections (Identité / Coordonnées / Activité)
+                  pour une hiérarchie claire dans la colonne de gauche. */}
               {/* Statut du cycle de vie, en tête de fiche : c'est LE champ
                   piloté à 100 % par l'équipe commerciale (ni les API ni l'IA
                   ne « devinent » qu'un prospect est devenu client). */}
               <PropSelect label="Statut" valeur={e.statut} options={[...STATUTS]} onChange={(v) => onModifie({ statut: v as Statut })} />
-              {/* Origine de la relation : comment cette entreprise est entrée dans le CRM. */}
-              <PropSelect label="Origine" valeur={e.origine ?? ""} options={OPTIONS_ORIGINE} onChange={(v) => onModifie({ origine: v })} />
-              <PropTexte label="SIREN" valeur={e.siren ?? ""} onChange={(v) => onModifie({ siren: v })} />
-              <PropTexte label="Adresse postale" valeur={e.adresse ?? ""} onChange={(v) => onModifie({ adresse: v })} />
-              <PropTexte label="Code postal" valeur={e.cp ?? ""} onChange={(v) => onModifie({ cp: v })} />
-              <PropTexte label="Ville" valeur={e.ville} onChange={(v) => onModifie({ ville: v })} />
-              {/* Enseigne officielle (champ « nom commercial » de l'INSEE) avec
-                  la ville ajoutée à la fin, ex. « Domino's Pizza — Nanterre ».
-                  Vide si aucune source fiable — jamais d'invention. */}
-              <PropTexte label="Nom commercial" valeur={e.nomCommercial} onChange={(v) => onModifie({ nomCommercial: v })} />
-              <PropSelect label="Franchiseur" valeur={e.franchiseur} options={OPTIONS_FRANCHISEUR} onChange={(v) => onModifie({ franchiseur: v })} />
-              <PropSelect label="Mode de livraison" valeur={e.modeLivraison} options={OPTIONS_MODE_LIVRAISON} onChange={(v) => onModifie({ modeLivraison: v })} />
-              <PropSelect label="Activité" valeur={e.activite} options={OPTIONS_ACTIVITE} onChange={(v) => onModifie({ activite: v })} />
-              <PropTexte label="Téléphone" valeur={e.tel} onChange={(v) => onModifie({ tel: v })} copier />
-              <PropTexte label="Site web" valeur={e.site} onChange={(v) => onModifie({ site: v })} />
-              {/* Champs calculés : lecture seule. */}
-              <Prop label="Pipeline actif" valeur={`${pipeline.toLocaleString("fr-FR")} €`} />
+              <SectionAPropos titre="Identité">
+                <PropTexte label="SIREN" valeur={e.siren ?? ""} onChange={(v) => onModifie({ siren: v })} />
+                {/* Enseigne officielle (champ « nom commercial » de l'INSEE) avec
+                    la ville ajoutée à la fin, ex. « Domino's Pizza — Nanterre ».
+                    Vide si aucune source fiable — jamais d'invention. */}
+                <PropTexte label="Nom commercial" valeur={e.nomCommercial} onChange={(v) => onModifie({ nomCommercial: v })} />
+                <PropSelect label="Franchiseur" valeur={e.franchiseur} options={OPTIONS_FRANCHISEUR} onChange={(v) => onModifie({ franchiseur: v })} />
+              </SectionAPropos>
+              <SectionAPropos titre="Coordonnées">
+                <PropTexte label="Adresse postale" valeur={e.adresse ?? ""} onChange={(v) => onModifie({ adresse: v })} />
+                <div className="flex gap-2">
+                  <div className="w-[78px] shrink-0"><PropTexte label="Code postal" valeur={e.cp ?? ""} onChange={(v) => onModifie({ cp: v })} /></div>
+                  <div className="min-w-0 flex-1"><PropTexte label="Ville" valeur={e.ville} onChange={(v) => onModifie({ ville: v })} /></div>
+                </div>
+                <PropTexte label="Téléphone" valeur={e.tel} onChange={(v) => onModifie({ tel: v })} copier />
+                <PropTexte label="Site web" valeur={e.site} onChange={(v) => onModifie({ site: v })} />
+              </SectionAPropos>
+              <SectionAPropos titre="Activité">
+                {/* Origine de la relation : comment cette entreprise est entrée dans le CRM. */}
+                <PropSelect label="Origine" valeur={e.origine ?? ""} options={OPTIONS_ORIGINE} onChange={(v) => onModifie({ origine: v })} />
+                <PropSelect label="Mode de livraison" valeur={e.modeLivraison} options={OPTIONS_MODE_LIVRAISON} onChange={(v) => onModifie({ modeLivraison: v })} />
+                <PropSelect label="Activité" valeur={e.activite} options={OPTIONS_ACTIVITE} onChange={(v) => onModifie({ activite: v })} />
+                {/* Champs calculés : lecture seule. */}
+                <Prop label="Pipeline actif" valeur={`${pipeline.toLocaleString("fr-FR")} €`} />
+              </SectionAPropos>
+            </div>
             </div>
             {/* Les notes libres s'affichent en encart sous les propriétés. */}
               {e.notes && <p className="mt-2 whitespace-pre-wrap rounded-xl bg-slate-50 p-2.5 text-[12.5px] leading-relaxed text-slate-600">{e.notes}</p>}
