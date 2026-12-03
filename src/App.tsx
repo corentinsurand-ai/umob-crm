@@ -6076,6 +6076,25 @@ export default function App() {
             etatCharge.deals = etatCharge.deals.map((x) => (typeof x.montant === "number" && x.montant !== 0 ? { ...x, montant: x.montant * 1000 } : x));
             (etatCharge as any).migMontantsEuros = true;
           }
+          // ── MIGRATION UNIQUE « compta La Pousseraie » (03/12) : le contact
+          // générique « compta » (achats@lapousseraie.fr), fusionné à tort
+          // dans de nombreuses entreprises (11 constatées), est détaché de
+          // toutes SAUF celles dont le nom / nom commercial contient
+          // « pousseraie » — son e-mail désigne La Pousseraie. Aucun contact
+          // supprimé, aucun rattachement inventé ; si aucune entreprise ne
+          // correspond, le contact reste simplement sans lien. Marqueur
+          // `migComptaPousseraie` persisté pour ne jamais rejouer.
+          if (!(etatCharge as any).migComptaPousseraie) {
+            const estPousseraie = (id: string) => {
+              const e = etatCharge.entreprises.find((x) => x.id === id);
+              return !!e && /pousseraie/i.test((e.nom || "") + " " + (e.nomCommercial || ""));
+            };
+            etatCharge.contacts = etatCharge.contacts.map((c) =>
+              (NOM_CONTACT_GENERIQUE.test((c.nom || "").trim()) || NOM_CONTACT_GENERIQUE.test((c.prenom || "").trim())) && String(c.email || "").toLowerCase().trim() === "achats@lapousseraie.fr"
+                ? { ...c, entrepriseIds: c.entrepriseIds.filter(estPousseraie) }
+                : c);
+            (etatCharge as any).migComptaPousseraie = true;
+          }
           setEtat(etatCharge);
           setEtatGlobal = setEtat;
           syncDepuisSheet(etatCharge).then((r) => console.log("SYNC SHEET AUTO résultat:", r));
