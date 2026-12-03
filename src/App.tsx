@@ -2377,13 +2377,13 @@ function Chronologie({ events, onOuvre, contacts, deals, onSupprimer, onMaj, onO
   return (
     <div className="relative">
       {/* Ligne verticale continue derrière les cartes */}
-      <div className="absolute bottom-3 left-[17px] top-3 w-[2px] rounded-full bg-slate-300" />
-      <div className="space-y-4">
+      <div className="absolute bottom-3 left-[18px] top-3 w-[2px] rounded-full bg-slate-300" />
+      <div className="space-y-5">
         {groupes.map((g) => (
-          <div key={g.cle + g.items.length} className="space-y-2.5">
+          <div key={g.cle + g.items.length} className="space-y-3">
             {/* Chip de date */}
             <div className="relative z-10 -mb-1.5 flex items-center gap-2">
-              <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[10.5px] font-bold text-slate-500 shadow-sm">{chipDate(g.cle)}</span>
+              <span className="rounded-full bg-slate-100 px-3 py-1 text-[11px] font-bold text-slate-600">{chipDate(g.cle)}</span>
               <div className="h-px flex-1 bg-gradient-to-r from-slate-200 to-transparent" />
             </div>
             {g.items.map(({ ev, i }) => {
@@ -2398,27 +2398,27 @@ function Chronologie({ events, onOuvre, contacts, deals, onSupprimer, onMaj, onO
               return (
                 <div key={i} className="group/act relative flex items-start gap-3">
                   {/* Pastille du type sur la ligne (fond teinté à ~9 %) */}
-                  <span className="relative z-10 flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-xl border text-[14px] shadow-sm"
-                    style={{ background: meta.couleur + "18", borderColor: meta.couleur + "44" }}
+                  <span className="relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border bg-white text-[15px] shadow-sm"
+                    style={{ borderColor: meta.couleur + "55" }}
                     title={meta.libelle}>{meta.icone}</span>
                   {/* Carte */}
-                  <div className={"min-w-0 flex-1 rounded-2xl border p-3 shadow-[0_1px_4px_rgba(15,23,42,0.05)] transition-colors " + (tacheFaite ? "border-slate-100 bg-slate-50/60" : "border-slate-200 bg-white hover:border-slate-300")}>
+                  <div className={"min-w-0 flex-1 rounded-[14px] border p-3.5 transition-colors " + (tacheFaite ? "border-slate-100 bg-slate-50/60" : "border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_6px_16px_rgba(15,23,42,0.06)] hover:border-slate-300")}>
                     {/* Ligne 1 : type + statut + heure + auteur + actions au survol */}
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="rounded-full px-2 py-0.5 text-[9.5px] font-black uppercase tracking-wider"
-                        style={{ background: meta.couleur + "1c", color: meta.couleur }}>{meta.libelle}</span>
+                      <span className="rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.08em]"
+                        style={{ background: meta.couleur + "1a", color: meta.couleur }}>{meta.libelle}</span>
                       {(ev.type === "tache" || ev.type === "reunion") && ((onMaj || onOuvrirTache) && (
                         <button onClick={() => onOuvrirTache ? onOuvrirTache(ev) : (tacheFaite ? onMaj?.(ev, { fait: false, clotureLe: undefined }) : onMaj?.(ev, { fait: true, clotureLe: dateParis() }))}
                           title={tacheFaite ? (ev.clotureLe ? "Clôturée le " + ev.clotureLe + " — cliquer pour rouvrir" : "Tâche clôturée — cliquer pour rouvrir") : "Marquer cette tâche comme réalisée"}
-                          className={"inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9.5px] font-black uppercase tracking-wider transition-colors " + (tacheFaite ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200" : "bg-violet-100 text-violet-700 hover:bg-violet-200")}>
+                          className={"inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.08em] transition-colors " + (tacheFaite ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200" : "bg-violet-100 text-violet-700 hover:bg-violet-200")}>
                           {tacheFaite ? "✓ Réalisée" : "○ À faire"}
                         </button>
                       ))}
-                      {heureAff && <span className="text-[10.5px] font-bold text-slate-400">{heureAff}</span>}
+                      {heureAff && <span className="text-[11px] font-semibold text-slate-400">{heureAff}</span>}
                       {!!ev.auteur && (
                         <span className="inline-flex items-center gap-1" title={ev.auteur}>
                           <span className="flex h-[16px] w-[16px] items-center justify-center rounded-full bg-slate-200 text-[8px] font-black text-slate-600">{(nomAuteur(ev.auteur).split(" ").map((m) => m[0] || "").join("") || "·").slice(0, 2)}</span>
-                          <span className="text-[10.5px] font-semibold text-slate-500">{nomAuteur(ev.auteur)}</span>
+                          <span className="text-[11px] font-semibold text-slate-500">{nomAuteur(ev.auteur)}</span>
                         </span>
                       )}
                       {(onMaj || onSupprimer) && (
@@ -2469,12 +2469,12 @@ function Chronologie({ events, onOuvre, contacts, deals, onSupprimer, onMaj, onO
                         </div>
                       </div>
                     ) : (
-                      <p className={"mt-1.5 whitespace-pre-wrap text-[12.5px] leading-relaxed " + (tacheFaite ? "text-slate-400 line-through" : "text-slate-700")}>{ev.texte}</p>
+                      <p className={"mt-2 whitespace-pre-wrap text-[13.5px] leading-[1.6] " + (tacheFaite ? "text-slate-400 line-through" : "text-slate-800")}>{ev.texte}</p>
                     )}
                     {/* Échéance des tâches & réunions planifiées */}
                     {ev.echeance && (ev.type === "tache" || ev.type === "reunion") && (
                       <div className="mt-2">
-                        <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-bold text-slate-500">📌 échéance {ev.echeance}{heureEchAff}</span>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[10.5px] font-bold text-slate-600 shadow-sm">📌 échéance {ev.echeance}{heureEchAff}</span>
                       </div>
                     )}
                     {/* Panneau IA des appels Ringover : repliable */}
