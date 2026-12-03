@@ -20,7 +20,7 @@ interface ActiviteC {
   date: string; texte: string; type?: string; echeance?: string; dateISO?: string; heure?: string;
   resumeIA?: string; sentiment?: string; sujets?: string; scoreIA?: number;
   transcription?: string; urlEnregistrement?: string; directionAppel?: string; dureeAppel?: string;
-  appelId?: string; commercial?: string;
+  appelId?: string; commercial?: string; auteur?: string;
   scorecard?: { [k: string]: { note: number; j: string } };
 }
 interface EntrepriseC {
@@ -155,11 +155,28 @@ const BadgeType = ({ a }: { a: ActiviteC }) => (
    les futurs commerciaux apparaîtront automatiquement ici dès que le champ
    « commercial » sera alimenté sur leurs appels (comptes RingOver). */
 interface Membre { id: string; nom: string; role: string; initiales: string; moi: boolean }
-const MOI: Membre = { id: "corentin", nom: "Corentin Surand", role: "Manager · passe aussi des appels", initiales: "CS", moi: true };
-const commercialDe = (a: ActiviteC) => (a.commercial || "").trim() || "corentin";
-const membresEquipe = (appels: { a: ActiviteC }[]): Membre[] => {
-  const ids = new Set(appels.map(({ a }) => commercialDe(a)).filter((x) => x !== "corentin"));
-  return [MOI, ...[...ids].map((id) => ({ id, nom: id, role: "Commercial · détecté via RingOver", initiales: id.slice(0, 2).toUpperCase(), moi: false }))];
+/* Collaborateurs CONNUS de l'équipe : un compte CRM = une carte, même sans
+   appel — les compteurs reflètent alors des données réelles (zéro invention).
+   L'email (champ « auteur » posé automatiquement par le CRM à la création
+   d'une activité/tâche/deal) identifie qui a agi. */
+const EQUIPE: Record<string, Membre> = {
+  corentin: { id: "corentin", nom: "Corentin Surand", role: "Manager · passe aussi des appels", initiales: "CS", moi: true },
+  nicolas: { id: "nicolas", nom: "Nicolas Surand", role: "Commercial · U'mob", initiales: "NS", moi: false },
+};
+const MOI: Membre = EQUIPE.corentin;
+const EMAIL_EQUIPE: Record<string, string> = { "corentin.surand@umob.fr": "corentin", "nicolas.surand@umob.fr": "nicolas" };
+/* Commercial d'une activité : champ « commercial » (lignes RingOver) sinon
+   l'email « auteur » du CRM, sinon le manager (appels webhook non signés). */
+const commercialDe = (a: ActiviteC) => {
+  const c = (a.commercial || "").trim().toLowerCase();
+  if (c) return c;
+  return EMAIL_EQUIPE[(a.auteur || "").trim().toLowerCase()] || "corentin";
+};
+const membresEquipe = (acts: { a: ActiviteC }[]): Membre[] => {
+  const ids = new Set(["corentin", ...acts.map(({ a }) => commercialDe(a)).filter((x) => x !== "corentin")]);
+  const membres = [...ids].map((id) => EQUIPE[id] ?? { id, nom: id, role: "Commercial · détecté via RingOver", initiales: id.slice(0, 2).toUpperCase(), moi: false });
+  membres.sort((a, b) => (a.moi ? -1 : b.moi ? 1 : a.nom.localeCompare(b.nom, "fr")));
+  return membres;
 };
 const prenomDe = (id: string, membres: Membre[]) => {
   const m = membres.find((x) => x.id === id);
@@ -379,7 +396,7 @@ function Brief({ d, etat, ajustements, onEcouter }: { d: ReturnType<typeof const
   const devisRetard = devisEnvoyes.filter((x) => x.dv.dateRelanceFr && cleD(x.dv.dateRelanceFr) <= AUJ);
   const _7j = d.appels.filter((x) => cleDate(x.a.dateISO) >= ilYA(7));
   const duJour = d.taches.filter((x) => cleDate(x.a.echeance) <= aujourdhui());
-  const membres = membresEquipe(d.appels);
+  const membres = membresEquipe([...d.appels, ...d.taches]);
 
   // 🚨 À traiter par le manager : appels scorés faibles ou à sentiment négatif (données réelles uniquement).
   const aTraiter = d.appels.filter(({ a }) =>
@@ -496,12 +513,12 @@ function Brief({ d, etat, ajustements, onEcouter }: { d: ReturnType<typeof const
 
 /* ═══════════════════ ÉQUIPE (vue manager, façon Modjo) ═══════════════════ */
 function Equipe({ d, ajustements, onVoir }: { d: ReturnType<typeof construire>; ajustements: Ajustements; onVoir: (commercialId: string) => void }) {
-  const membres = membresEquipe(d.appels);
+  const membres = membresEquipe([...d.appels, ...d.taches]);
   return (
     <div className="space-y-4">
       <div className="rounded-2xl bg-gradient-to-r from-teal-600 to-cyan-700 p-4 text-white">
         <div className="text-base font-black">👥 Vue équipe — un coup d'œil par commercial</div>
-        <div className="mt-1 text-[12px] opacity-90">Tous les appels du CRM sont pour l'instant les tiens — la carte « MOI · manager » les regroupe. Les futurs commerciaux apparaîtront automatiquement dès que leurs lignes RingOver enregistreront des appels (attribution par compte, zéro création manuelle).</div>
+        <div className="mt-1 text-[12px] opacity-90">Une carte par compte de l'équipe : les appels et tâches créés depuis le CRM sont attribués automatiquement à leur auteur ; les appels arrivés via la ligne Ringover partagée restent sur la carte du manager.</div>
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {membres.map((m) => {
@@ -510,6 +527,7 @@ function Equipe({ d, ajustements, onVoir }: { d: ReturnType<typeof construire>; 
           const moy = scores.length ? Math.round((scores.reduce((x, y) => x + y, 0) / scores.length) * 10) / 10 : null;
           const nb7j = as.filter(({ a }) => cleDate(a.dateISO) >= ilYA(7)).length;
           const parType = (["prospection", "entrant", "premier", "suivi", "renouvellement"] as TypeAppel[]).map((t) => ({ t, n: as.filter(({ a }) => typeAuto(a) === t).length })).filter((x) => x.n > 0);
+          const nbTaches = d.taches.filter(({ a }) => commercialDe(a) === m.id).length;
           return (
             <Card key={m.id} className={m.moi ? "border-cyan-300" : ""}>
               <div className="flex items-center justify-between">
@@ -531,7 +549,8 @@ function Equipe({ d, ajustements, onVoir }: { d: ReturnType<typeof construire>; 
                 {parType.map((x) => (
                   <span key={x.t} className="rounded-full border border-slate-200 px-2 py-0.5 text-[9.5px] font-bold text-slate-500">{TYPE_LABEL[x.t]} · {x.n}</span>
                 ))}
-                {parType.length === 0 && <span className="text-[10px] text-slate-400">se remplira automatiquement avec les appels</span>}
+                {nbTaches > 0 && <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[9.5px] font-bold text-emerald-600">✅ {nbTaches} tâche{nbTaches > 1 ? "s" : ""}</span>}
+                {parType.length === 0 && nbTaches === 0 && <span className="text-[10px] text-slate-400">se remplira automatiquement avec les appels</span>}
               </div>
               <button onClick={() => onVoir(m.id)} className="mt-3 w-full rounded-xl bg-slate-50 py-1.5 text-[11px] font-bold text-cyan-700 hover:bg-cyan-50">Voir ses conversations →</button>
             </Card>
@@ -560,7 +579,7 @@ function Conversations({ d, ajustements, onAjuste, filtre, onFiltre, playlists, 
 }) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<string | null>(null);
-  const membres = membresEquipe(d.appels);
+  const membres = membresEquipe([...d.appels, ...d.taches]);
   const filtres = d.appels.filter(({ entreprise, a }) => {
     if (filtre !== "tous" && commercialDe(a) !== filtre) return false;
     const s = (q || "").toLowerCase();
@@ -850,7 +869,7 @@ function Prospection({ d, etat }: { d: ReturnType<typeof construire>; etat: Etat
 
 /* ═══════════════════ COACHING (manager : par commercial) ═══════════════════ */
 function Coaching({ d, ajustements, onVoir }: { d: ReturnType<typeof construire>; ajustements: Ajustements; onVoir: (id: string) => void }) {
-  const membres = membresEquipe(d.appels);
+  const membres = membresEquipe([...d.appels, ...d.taches]);
   const scores = d.analyses.map((x) => x.a.scoreIA).filter((x) => x != null) as number[];
   const moyenne = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
   return (
