@@ -7085,7 +7085,7 @@ export default function App() {
                 setDsRenouv(!!locamContrat);
                 setDsKm(kmContrat || "");
               }} />}
-            {vue === "console" && estManager && <ConsoleManager etat={etat} />}
+            {vue === "console" && estManager && <ConsoleManager etat={etat} onOuvreFiche={ouvrirFiche} />}
           </>
         )}
       </main>

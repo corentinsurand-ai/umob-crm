@@ -765,7 +765,7 @@ function Playlists({ d, playlists, ajustements, onCreer, onSupprimer, onRetirer,
 }
 
 /* ═══════════════════ DEALS ═══════════════════ */
-function Deals({ d, etat }: { d: ReturnType<typeof construire>; etat: EtatConsole }) {
+function Deals({ d, etat, onOuvreFiche }: { d: ReturnType<typeof construire>; etat: EtatConsole; onOuvreFiche: (f: { type: string; id: string }) => void }) {
   /* Trois familles : en cours, gagnés, perdus. Par défaut on montre les
      deals EN COURS (pipeline actif) ; les boutons ci-dessous révèlent les
      gagnés / perdus, avec leur vrai montant. */
@@ -804,15 +804,16 @@ function Deals({ d, etat }: { d: ReturnType<typeof construire>; etat: EtatConsol
         const [s, pourquoi, c] = sante(de) as any;
         const icone = s === "ok" ? "🟢" : s === "attention" ? "🟡" : "🔴";
         return (
-          <Card key={de.id}>
+          <a key={de.id} href={hrefDeal(de.id)} onClick={clicDeal(() => onOuvreFiche({ type: "deal", id: de.id }))}
+            className="block rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-px hover:border-cyan-300 hover:shadow-md" style={{ textDecoration: "none" }}>
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div>
-                <div className="text-sm font-bold text-slate-800">{icone} {de.titre}</div>
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-slate-800 truncate">{icone} {de.titre} <span className="text-[10px] font-bold text-cyan-600">↗</span></div>
                 <div className="text-[11px] text-slate-400">{e ? e.nomCommercial || e.nom : "—"} · {de.etape} · {de.montant ? de.montant.toLocaleString("fr-FR") + " €" : "montant non chiffré"}</div>
               </div>
               <div className={"text-[11px] font-semibold " + c}>{pourquoi}</div>
             </div>
-          </Card>
+          </a>
         );
       })}
     </div>
@@ -1244,7 +1245,19 @@ function StatsDevis({ etat }: { etat: EtatConsole }) {
 }
 
 /* ═══════════════════ CONSOLE (onglets du poste de commandement) ═══════════════════ */
-export function ConsoleManager({ etat }: { etat: EtatConsole }) {
+export /* Ouvrir une fiche deal depuis la console : vraie <a href="#/deal/id"> pour
+   que le clic droit / Ctrl+clic / clic molette = « ouvrir dans un nouvel
+   onglet » marche naturellement (même mécanique que le reste du CRM).
+   Duplicats minimes des helpers hrefFiche/clicLien d'App.tsx (pas d'import
+   croisé App ↔ console). */
+const hrefDeal = (id: string) => "#/deal/" + encodeURIComponent(id);
+const clicDeal = (ouvrir: () => void) => (ev: React.MouseEvent<HTMLElement>) => {
+  if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  ouvrir();
+};
+function ConsoleManager({ etat, onOuvreFiche }: { etat: EtatConsole; onOuvreFiche: (f: { type: string; id: string }) => void }) {
   const [tab, setTab] = useState("brief");
   const [ajustements, setAjustements] = useState<Ajustements>(() => lireAjustements());
   const [playlists, setPlaylists] = useState<Playlist[]>(() => lirePlaylists());
@@ -1293,7 +1306,7 @@ export function ConsoleManager({ etat }: { etat: EtatConsole }) {
       {tab === "grille" && <Grille />}
       {tab === "playlists" && <Playlists d={d} playlists={playlists} ajustements={ajustements} onCreer={creerPlaylist} onSupprimer={supprimerPlaylist} onRetirer={retirerDePlaylist} onOuvrir={() => setTab("conversations")} />}
       {tab === "coaching" && <Coaching d={d} ajustements={ajustements} onVoir={voirCommercial} />}
-      {tab === "deals" && <Deals d={d} etat={etat} />}
+      {tab === "deals" && <Deals d={d} etat={etat} onOuvreFiche={onOuvreFiche} />}
       {tab === "devis" && <DevisVue d={d} etat={etat} />}
       {tab === "devis" && <StatsDevis etat={etat} />}
       {tab === "prospection" && <Prospection d={d} etat={etat} />}
