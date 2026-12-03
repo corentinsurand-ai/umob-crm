@@ -1962,15 +1962,52 @@ function PropTexte({ label: libelle, valeur, onChange, copier }: { label: string
   );
 }
 
-/* Petit titre de section du panneau « À propos » : libellé discret
-   à gauche + filet qui prend le reste de la largeur (hiérarchie visuelle
-   des groupes Identité / Coordonnées / Activité). */
-function SectionAPropos({ titre, children }: { titre: string; children: React.ReactNode }) {
+/* Titre de section du panneau « À propos » v3 : barre latérale colorée,
+   pastille d'icône teintée et libellé, pour hiérarchiser visuellement les
+   groupes Identité / Coordonnées / Activité (design validé en canvas). */
+const ACCENTS_SECTION: Record<string, { barre: string; fondIco: string; icone: string }> = {
+  "Identité": { barre: "bg-violet-400", fondIco: "bg-violet-50 text-violet-500", icone: "🏢" },
+  "Coordonnées": { barre: "bg-rose-400", fondIco: "bg-rose-50 text-rose-500", icone: "📍" },
+  "Activité": { barre: "bg-amber-400", fondIco: "bg-amber-50 text-amber-500", icone: "🛵" },
+};
+/* Statut du cycle de vie en CARTE DÉGRADÉE : select natif conservé (édition
+   en place, menu du navigateur), habillé en dégradé de la couleur du statut,
+   point lumineux pulsé + halo flouté (design validé en canvas). */
+const THEMES_STATUT: Record<string, { grad: string; glow: string }> = {
+  "Client": { grad: "from-emerald-500 to-teal-600", glow: "shadow-emerald-500/25" },
+  "Prospect": { grad: "from-sky-500 to-indigo-500", glow: "shadow-sky-500/25" },
+  "Suspect": { grad: "from-slate-400 to-slate-500", glow: "shadow-slate-500/20" },
+};
+function StatutCarte({ valeur, options, onChange }: { valeur: string; options: string[]; onChange: (v: string) => void }) {
+  const t = THEMES_STATUT[valeur] ?? THEMES_STATUT["Suspect"];
   return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-2 pt-1">
-        <span className="text-[9.5px] font-black uppercase tracking-[0.12em] text-slate-400">{titre}</span>
-        <div className="h-px flex-1 bg-slate-100" />
+    <div className="relative mt-1.5">
+      <div className={"absolute -inset-1 rounded-2xl bg-gradient-to-br opacity-30 blur-md " + t.grad} />
+      <div className={"relative overflow-hidden rounded-xl bg-gradient-to-br shadow-lg " + t.grad + " " + t.glow}>
+        <div className="flex items-center gap-2 px-3.5 py-2.5">
+          <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-white/90 shadow" />
+          <select
+            value={valeur}
+            onChange={(e) => onChange(e.target.value)}
+            className="min-w-0 flex-1 cursor-pointer appearance-none truncate bg-transparent text-[14px] font-extrabold tracking-wide text-white outline-none"
+            style={{ WebkitTextFillColor: "white" }}
+          >
+            {options.map((o) => <option key={o} value={o} className="text-slate-800" style={{ color: "#1e293b", backgroundColor: "white" }}>{o}</option>)}
+          </select>
+          <span className="pointer-events-none text-[9px] text-white/70">▼</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+function SectionAPropos({ titre, children }: { titre: string; children: React.ReactNode }) {
+  const a = ACCENTS_SECTION[titre] ?? { barre: "bg-slate-300", fondIco: "bg-slate-100 text-slate-500", icone: "•" };
+  return (
+    <div className="relative mt-4 space-y-1.5 pl-3.5 first:mt-0">
+      <div className={"absolute bottom-1 left-0 top-1 w-[3px] rounded-full " + a.barre} />
+      <div className="flex items-center gap-1.5 pt-0.5">
+        <span className={"flex h-[18px] w-[18px] items-center justify-center rounded-md text-[10px] " + a.fondIco}>{a.icone}</span>
+        <span className="text-[9.5px] font-black uppercase tracking-[0.16em] text-slate-500">{titre}</span>
       </div>
       {children}
     </div>
@@ -3550,7 +3587,10 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
               {/* Statut du cycle de vie, en tête de fiche : c'est LE champ
                   piloté à 100 % par l'équipe commerciale (ni les API ni l'IA
                   ne « devinent » qu'un prospect est devenu client). */}
-              <PropSelect label="Statut" valeur={e.statut} options={[...STATUTS]} onChange={(v) => onModifie({ statut: v as Statut })} />
+              <div>
+                <div className="text-[9px] font-bold uppercase tracking-[0.13em] text-slate-400">Statut</div>
+                <StatutCarte valeur={e.statut} options={[...STATUTS]} onChange={(v) => onModifie({ statut: v as Statut })} />
+              </div>
               <SectionAPropos titre="Identité">
                 <PropTexte label="SIREN" valeur={e.siren ?? ""} onChange={(v) => onModifie({ siren: v })} />
                 {/* Enseigne officielle (champ « nom commercial » de l'INSEE) avec
@@ -3574,11 +3614,20 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
                 <PropSelect label="Mode de livraison" valeur={e.modeLivraison} options={OPTIONS_MODE_LIVRAISON} onChange={(v) => onModifie({ modeLivraison: v })} />
                 <PropSelect label="Activité" valeur={e.activite} options={OPTIONS_ACTIVITE} onChange={(v) => onModifie({ activite: v })} />
                 {/* Champs calculés : lecture seule. */}
-                <Prop label="Pipeline actif" valeur={`${pipeline.toLocaleString("fr-FR")} €`} />
+                <div className="mt-1.5 flex items-center justify-between rounded-xl bg-gradient-to-r from-slate-50 to-slate-100/50 px-2.5 py-2">
+                  <span className="text-[9px] font-bold uppercase tracking-[0.13em] text-slate-400">Pipeline actif</span>
+                  <span className="text-[13.5px] font-extrabold text-slate-800">{pipeline.toLocaleString("fr-FR")} €</span>
+                </div>
               </SectionAPropos>
             </div>
             {/* Les notes libres s'affichent en encart sous les propriétés. */}
-              {e.notes && <p className="mt-2 whitespace-pre-wrap rounded-xl bg-slate-50 p-2.5 text-[12.5px] leading-relaxed text-slate-600">{e.notes}</p>}
+              {e.notes && (
+              <div className="relative mt-3 overflow-hidden rounded-xl bg-amber-50/70 py-2.5 pl-4 pr-3">
+                <div className="absolute bottom-0 left-0 top-0 w-[3px] bg-gradient-to-b from-amber-400 to-orange-400" />
+                <div className="text-[9px] font-bold uppercase tracking-[0.13em] text-amber-700/80">📝 Notes</div>
+                <p className="mt-0.5 whitespace-pre-wrap text-[11.5px] leading-relaxed text-slate-600">{e.notes}</p>
+              </div>
+            )}
             </CarteFiche>
 
             {/* Devis archivés depuis le module Devis (bouton « 💾 Sauvegarder
@@ -7482,6 +7531,7 @@ function VueImportQuarantaine({ etat, onImporter }: { etat: Etat; onImporter: (f
     </div>
   );
 }
+
 
 
 
