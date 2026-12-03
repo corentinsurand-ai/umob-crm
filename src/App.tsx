@@ -2241,17 +2241,26 @@ function ResumeIA({ nom, events, prochaine, faits, suggestions }: {
           style={{ background: "linear-gradient(135deg,#57c26b,#4f9ee8)" }}>✨ IA</span>
         {ia && <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[9.5px] font-black text-white">Mistral AI</span>}
       </span>}>
-      <div className="mb-1.5 flex items-center gap-2 text-[10px] text-slate-400">
-        <span>Généré le {generee} · {r.sources} source{r.sources > 1 ? "s" : ""}</span>
+      {/* Ligne méta v3 : date + sources en pilule gris, Régénérer en pilule
+          bordée, indicateur pulsé pendant la génération IA. */}
+      <div className="mb-2 flex flex-wrap items-center gap-1.5">
+        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[9.5px] font-bold text-slate-500">Généré le {generee} · {r.sources} source{r.sources > 1 ? "s" : ""}</span>
         <button type="button" onClick={() => { setIa(null); setCleIA((x) => x + 1); }}
-          className="font-black text-cyan-600 hover:underline" title="Relancer la génération du résumé par l IA">✨ Régénérer</button>
-        {enCours && <span>· génération IA…</span>}
+          className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[9.5px] font-black text-cyan-600 shadow-sm transition hover:border-cyan-400 hover:bg-cyan-50" title="Relancer la génération du résumé par l IA">✨ Régénérer</button>
+        {enCours && <span className="flex items-center gap-1 text-[9.5px] font-bold text-slate-400"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cyan-500" />génération IA…</span>}
       </div>
-      <p className="text-[12.5px] leading-relaxed text-slate-600">{texteResume}</p>
-      {/* Ligne sentiment : priorité au sentiment renvoyé par l IA. */}
-      <div className="mt-2 flex items-center gap-1.5 rounded-xl bg-slate-50 px-2 py-1.5">
-        <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: couleurSentiment }} />
-        <span className="text-[11px] font-bold text-slate-500">Sentiment : <span style={{ color: couleurSentiment }}>{ia && ia.sentiment ? ia.sentiment : r.sentiment}</span></span>
+      {/* Paragraphe narratif en encart doux, barre latérale dégradée émeraude →
+          ciel (même langage visuel que l'encart ambre des notes). */}
+      <div className="relative overflow-hidden rounded-xl bg-slate-50/80 py-2.5 pl-4 pr-3">
+        <div className="absolute bottom-0 left-0 top-0 w-[3px] bg-gradient-to-b from-emerald-400 to-sky-400" />
+        <p className="text-[12.5px] leading-relaxed text-slate-600">{texteResume}</p>
+      </div>
+      {/* Sentiment en PILULE colorée : vert / rouge / gris selon le sentiment détecté. */}
+      <div className="mt-2 flex items-center gap-1.5">
+        <span className={"flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10.5px] font-bold " + (couleurSentiment === "#57c26b" ? "bg-emerald-50 text-emerald-700" : couleurSentiment === "#ef4444" ? "bg-rose-50 text-rose-700" : "bg-slate-100 text-slate-600")}>
+          <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: couleurSentiment }} />
+          Sentiment : <span style={{ color: couleurSentiment }}>{ia && ia.sentiment ? ia.sentiment : r.sentiment}</span>
+        </span>
       </div>
       {/* Appels analysés par l IA (webhook Ringover) : nombre, sentiment dominant,
           score moyen, résumé du dernier appel. */}
@@ -2269,12 +2278,22 @@ function ResumeIA({ nom, events, prochaine, faits, suggestions }: {
         </div>
       )}
       {/* Recommandations : issues de l IA (production) ou du moteur local. */}
+      {/* Recommandations v3 : une mini-carte par action, coche verte en
+          pastille (plus lisible qu'une liste à puces plate). */}
       {recos.length > 0 && (
-        <div className="mt-2">
-          <div className="mb-1 text-[10px] font-black uppercase tracking-wider text-slate-400">✅ À faire &amp; recommandations</div>
-          <ul className="ml-1 list-disc space-y-0.5 pl-3 text-[11.5px] leading-relaxed text-slate-600 marker:text-slate-300">
-            {recos.map((x, i) => <li key={i}>{x}</li>)}
-          </ul>
+        <div className="mt-2.5">
+          <div className="mb-1.5 flex items-center gap-1.5">
+            <span className="flex h-[18px] w-[18px] items-center justify-center rounded-md bg-emerald-50 text-[10px] text-emerald-500">✓</span>
+            <span className="text-[9.5px] font-black uppercase tracking-[0.16em] text-slate-500">À faire & recommandations</span>
+          </div>
+          <div className="space-y-1">
+            {recos.map((x, i) => (
+              <div key={i} className="flex items-start gap-2 rounded-xl border border-slate-100 bg-slate-50/60 px-2.5 py-1.5">
+                <span className="mt-[3px] flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[9px] font-black text-emerald-600">✓</span>
+                <span className="text-[11.5px] leading-relaxed text-slate-600">{x}</span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
       {/* Fenêtre de conversation « Breeze » : en-tête avec avatar + nom + statut,
