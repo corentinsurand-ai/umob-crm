@@ -4139,6 +4139,12 @@ function FicheContact({ etat, id, onRetour, onOuvre, onOuvreFiche }: {
   ).sort(triRecentes);
   // Prochaine action en attente : alimente le résumé « IA » de la colonne droite.
   const prochaine = deals.find((d) => d.action && !d.fait && d.etape !== "Gagné" && d.etape !== "Perdu");
+  // Appels / tâches de ce contact (déjà agrégés dans events).
+  const mesAppels = events.filter((x) => x.type === "appel");
+  const mesTaches = events.filter((x) => x.type === "tache");
+  /* Détail cliquable façon console équipe : puces compteur qui déploient
+     la liste directement dans le panneau À propos (re-clic = referme). */
+  const [detail, setDetail] = useState<string | null>(null);
 
   return (
     <div className="space-y-4">
@@ -4181,10 +4187,43 @@ function FicheContact({ etat, id, onRetour, onOuvre, onOuvreFiche }: {
               <Prop label="Rôle" valeur={c.role} />
               <Prop label="Email" valeur={c.email} copier />
               <Prop label="Téléphone" valeur={c.tel} copier />
-              <Prop label="Entreprises" valeur={entreprises.map((x) => x.nom).join(", ") || "—"} />
-              <Prop label="Deals" valeur={String(deals.length)} />
               <Prop label="Pipeline actif" valeur={`${actifs.reduce((s, d) => s + d.montant, 0).toLocaleString("fr-FR")} €`} />
               </div>
+              {/* Puces compteurs CLIQUABLES (même style que la console équipe) :
+                  un clic déploie la liste ici même, un re-clic la referme. */}
+              <div className="mt-3 flex flex-wrap gap-1">
+                {([["entreprises", "🏢", entreprises.length], ["deals", "🎯", deals.length], ["appels", "🎙️", mesAppels.length], ["taches", "✅", mesTaches.length]] as [string, string, number][]).map(([sec, ico, n]) => (
+                  <button key={sec} onClick={() => setDetail(detail === sec ? null : sec)}
+                    title="Clic pour déplier / refermer"
+                    className={"rounded-full px-2 py-0.5 text-[9.5px] font-bold transition-colors " + (detail === sec ? "bg-cyan-700 text-white" : "border border-slate-200 text-slate-500 hover:border-cyan-400 hover:text-cyan-700")}>{ico} {n} {sec === "entreprises" ? "entreprise" + (n > 1 ? "s" : "") : sec === "deals" ? "deal" + (n > 1 ? "s" : "") : sec === "appels" ? "appel" + (n > 1 ? "s" : "") : "tâche" + (n > 1 ? "s" : "")}</button>
+                ))}
+              </div>
+              {detail && (
+                <div className="mt-2 max-h-56 space-y-1 overflow-y-auto rounded-xl bg-slate-50 p-2">
+                  {detail === "entreprises" && (entreprises.length ? entreprises.map((en) => (
+                    <a key={en.id} href={hrefFiche("entreprise", en.id)} onClick={clicLien(() => onOuvreFiche({ type: "entreprise", id: en.id }))}
+                      className="block rounded-lg bg-white px-2 py-1.5 text-[10.5px] font-bold text-slate-700 shadow-sm hover:text-cyan-700" style={{ textDecoration: "none" }}>
+                      🏢 {en.nomCommercial || en.nom} <span className="font-normal text-slate-400">{en.ville || ""} ↗</span>
+                    </a>
+                  )) : <div className="text-[10px] text-slate-400">Aucune entreprise rattachée.</div>)}
+                  {detail === "deals" && (deals.length ? deals.map((d) => (
+                    <a key={d.id} href={hrefFiche("deal", d.id)} onClick={clicLien(() => onOuvreFiche({ type: "deal", id: d.id }))}
+                      className="block rounded-lg bg-white px-2 py-1.5 text-[10.5px] shadow-sm" style={{ textDecoration: "none" }}>
+                      <span className="font-bold text-slate-700">🎯 {d.nom}</span> <span className="font-normal text-slate-400">{d.montant ? d.montant.toLocaleString("fr-FR") + " € · " : ""}{d.etape} ↗</span>
+                    </a>
+                  )) : <div className="text-[10px] text-slate-400">Aucun deal pour ce contact.</div>)}
+                  {detail === "appels" && (mesAppels.length ? mesAppels.map((ev) => (
+                    <div key={(ev.id || "") + (ev.date || "") + (ev.texte || "").slice(0, 10)} className="rounded-lg bg-white px-2 py-1.5 text-[10.5px] shadow-sm">
+                      <span className="font-bold text-slate-700">🎙️ {(ev.texte || "Appel").slice(0, 70)}</span> <span className="font-normal text-slate-400">{ev.date || "—"}</span>
+                    </div>
+                  )) : <div className="text-[10px] text-slate-400">Aucun appel consigné pour ce contact.</div>)}
+                  {detail === "taches" && (mesTaches.length ? mesTaches.map((ev) => (
+                    <div key={(ev.id || "") + (ev.date || "") + (ev.texte || "").slice(0, 10)} className="rounded-lg bg-white px-2 py-1.5 text-[10.5px] shadow-sm">
+                      <span className="font-bold text-slate-700">✅ {(ev.texte || "Tâche").slice(0, 70)}</span> <span className="font-normal text-slate-400">échéance {ev.echeance || "—"}</span>
+                    </div>
+                  )) : <div className="text-[10px] text-slate-400">Aucune tâche pour ce contact.</div>)}
+                </div>
+              )}
               {c.notes && <p className="mt-2 whitespace-pre-wrap rounded-xl bg-slate-50 p-2.5 text-[12.5px] leading-relaxed text-slate-600">{c.notes}</p>}
             </CarteFiche>
           </div>
