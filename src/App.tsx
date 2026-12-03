@@ -6737,6 +6737,16 @@ export default function App() {
     ...(estManager ? [["console", "Console"],] : []),
   ] as const;
 
+  // Groupes d'affichage de la sidebar (le design v2 sectionne la
+  // navigation) : Pilotage / Base / Outils, calculés depuis `onglets`
+  // pour respecter les accès (manager vs collaborateur).
+  const GROUPE_NAV: Record<string, number> = { dashboard: 0, pipeline: 0, agenda: 0, entreprises: 1, contacts: 1, deals: 1 };
+  const groupesNav: Array<[string, Array<[string, string]>]> = [
+    ["Pilotage", onglets.filter(([c]) => (GROUPE_NAV[c] ?? 2) === 0) as Array<[string, string]>],
+    ["Base", onglets.filter(([c]) => (GROUPE_NAV[c] ?? 2) === 1) as Array<[string, string]>],
+    ["Outils", onglets.filter(([c]) => (GROUPE_NAV[c] ?? 2) === 2) as Array<[string, string]>],
+  ];
+
   // Le bouton « + » du header crée l'objet cohérent avec la vue affichée.
   // ── Validation d'une demande entrante (quarantaine → base). La fiche
   // Suspect n'est créée QUE par décision humaine, avec UNIQUEMENT ce que
@@ -6920,37 +6930,64 @@ export default function App() {
     <div className="flex min-h-screen bg-slate-100 font-sans">
       {/* Barre latérale façon HubSpot — visible dès 640px (sm:flex), cachée
           sur mobile où la navigation prend la forme de chips dans le header. */}
-      <aside className="sticky top-0 hidden h-screen w-48 shrink-0 flex-col border-r border-slate-200 bg-white p-3 sm:flex">
-        <div className="mb-5 flex items-center gap-2.5 px-1">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl text-[13px] font-black text-white"
-            style={{ background: "linear-gradient(135deg,#57c26b,#4f9ee8)" }}>U'</div>
-          <div>
-            <div className="text-[13px] font-black leading-tight text-slate-800">CRM U'mob</div>
-            <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Entreprises · Contacts · Deals</div>
+      <aside className="sticky top-0 hidden h-screen w-[196px] shrink-0 flex-col border-r border-slate-200/70 bg-white px-3 py-4 sm:flex">
+        {/* Logo U'mob : pastille dégradée verte + sous-titre discret. */}
+        <div className="mb-3 flex items-center gap-2.5 px-1.5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-[15px] font-black text-white shadow-lg shadow-emerald-500/25">U'</div>
+          <div className="min-w-0">
+            <div className="text-[13.5px] font-black leading-tight text-slate-800">CRM U'mob</div>
+            <div className="text-[8.5px] font-bold uppercase tracking-[0.14em] text-slate-400">Pilotage commercial</div>
           </div>
         </div>
-        {/* Navigation : changer de vue ferme automatiquement la page record. */}
-        {onglets.map(([cle, label]) => (
-          <button key={cle} onClick={() => { if (cle === "devis") setAssistantDirect(false); setFiche(null); setVue(cle as typeof vue); }}
-            className={"mb-0.5 flex items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[12.5px] font-bold transition-colors " + (vue === cle ? "bg-slate-100 text-cyan-700" : "text-slate-500 hover:bg-slate-50")}>
-            <span className="text-[14px]">{ICONES_NAV[cle]}</span> {label}
-            {cle === "arrivees" && arrivees.length > 0 && (
-              <span className="ml-auto rounded-full bg-red-500 px-1.5 py-0.5 text-[9.5px] font-black text-white">{arrivees.length}</span>
-            )}
-          </button>
-        ))}
-        {/* Synchronisation + déconnexion, ancrées en bas (mt-auto pousse tout
-            le reste vers le haut). L'indicateur reflète l'état de la base. */}
-        <div className="mt-auto px-1">
-          <div className="mb-1.5 text-[9.5px] font-bold leading-relaxed text-slate-400">
-            {sync === "ecriture" && "💾 Sauvegarde en cours…"}
-            {sync === "ok" && "✅ Base synchronisée"}
-            {sync === "erreur" && "⚠️ Échec de sauvegarde — vérifie ta connexion"}
+        <div className="mx-1.5 mb-3 h-px bg-slate-100" />
+        {/* Navigation regroupée en 3 sections (Pilotage / Base / Outils) :
+            chaque groupe dans une tuile gris clair arrondie, item actif en
+            pilule blanche à ombre douce + barre verte à gauche. Changer de
+            vue ferme automatiquement la page record (comme avant). */}
+        <nav className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto">
+          {(groupesNav as Array<[string, Array<[string, string]>]>).map(([groupe, items]) => (
+            <div key={groupe}>
+              <div className="mb-1 px-2.5 text-[9px] font-black uppercase tracking-[0.16em] text-slate-300">{groupe}</div>
+              <div className="space-y-0.5 rounded-2xl bg-slate-50/70 p-1">
+                {items.map(([cle, label]) => {
+                  const actif = vue === cle;
+                  return (
+                    <button key={cle} onClick={() => { if (cle === "devis") setAssistantDirect(false); setFiche(null); setVue(cle as typeof vue); }}
+                      className={"relative flex w-full items-center gap-2 rounded-xl px-2.5 py-[7px] text-left text-[12.5px] font-bold transition-all " + (actif
+                        ? "bg-white text-slate-800 shadow-[0_2px_8px_rgba(15,23,42,0.08)] ring-1 ring-black/5"
+                        : "text-slate-500 hover:bg-white/70 hover:text-slate-700")}>
+                      {actif && <span className="absolute -left-1 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full bg-gradient-to-b from-emerald-500 to-teal-500" />}
+                      <span className="w-[16px] shrink-0 text-center text-[13px]">{ICONES_NAV[cle]}</span>
+                      <span className="min-w-0 flex-1 truncate">{label}</span>
+                      {cle === "arrivees" && arrivees.length > 0 && (
+                        <span className="shrink-0 rounded-full bg-gradient-to-br from-red-500 to-rose-600 px-1.5 py-[1px] text-[9.5px] font-black text-white shadow-sm shadow-red-500/30">{arrivees.length}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </nav>
+        {/* Carte profil + statut de synchro, ancrés en bas. */}
+        <div className="mt-3 space-y-2">
+          <div className="flex items-center gap-2 rounded-xl bg-slate-50/70 px-2 py-1.5">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-slate-600 to-slate-700 text-[10px] font-black text-white">{(nomAuteur(monEmail) || "U")[0]}</div>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[11px] font-black text-slate-700">{nomAuteur(monEmail) || "Utilisateur"}</div>
+              <div className="truncate text-[9px] font-medium text-slate-400">{monEmail}</div>
+            </div>
           </div>
-          <button onClick={seDeconnecter}
-            className="w-full rounded-xl px-3 py-1.5 text-left text-[11px] font-bold text-slate-400 transition-colors hover:bg-slate-50 hover:text-red-500">
-            Se déconnecter
-          </button>
+          <div className="flex items-center justify-between gap-1">
+            <span className={"flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold " + (sync === "ok" ? "bg-emerald-50 text-emerald-600" : sync === "ecriture" ? "bg-sky-50 text-sky-600" : "bg-red-50 text-red-600")}>
+              <span className={"h-1.5 w-1.5 rounded-full " + (sync === "ok" ? "bg-emerald-500" : sync === "ecriture" ? "bg-sky-500 animate-pulse" : "bg-red-500")} />
+              {sync === "ecriture" ? "Sauvegarde…" : sync === "ok" ? "Synchronisé" : "Échec — connexion ?"}
+            </span>
+            <button onClick={seDeconnecter}
+              className="rounded-lg px-2 py-0.5 text-[10px] font-bold text-slate-300 transition hover:bg-slate-50 hover:text-red-500">
+              Se déconnecter
+            </button>
+          </div>
         </div>
       </aside>
 
