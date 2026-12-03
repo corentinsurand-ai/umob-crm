@@ -4116,11 +4116,12 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
         Activités est en CONSULTATION SEULE — les activités vivent sur les
         entreprises (sources uniques) et on affiche celles qui sont liées à
         ce contact (lien `contactId`) ou à l'un de ses deals (lien `dealId`). ---- */
-function FicheContact({ etat, id, onRetour, onOuvre, onOuvreFiche }: {
+function FicheContact({ etat, id, onRetour, onOuvre, onOuvreFiche, onModifie }: {
   etat: Etat; id: string;
   onRetour: () => void;
   onOuvre: (c: Cible) => void;
   onOuvreFiche: (f: FicheRef) => void;
+  onModifie: (patch: Partial<Contact>) => void;   // édition inline du panneau À propos
 }) {
   const c = etat.contacts.find((x) => x.id === id);
   // Même garde-fou que la fiche entreprise : contact supprimé → retour simple.
@@ -4139,13 +4140,6 @@ function FicheContact({ etat, id, onRetour, onOuvre, onOuvreFiche }: {
   ).sort(triRecentes);
   // Prochaine action en attente : alimente le résumé « IA » de la colonne droite.
   const prochaine = deals.find((d) => d.action && !d.fait && d.etape !== "Gagné" && d.etape !== "Perdu");
-  // Appels / tâches de ce contact (déjà agrégés dans events).
-  const mesAppels = events.filter((x) => x.type === "appel");
-  const mesTaches = events.filter((x) => x.type === "tache");
-  /* Détail cliquable façon console équipe : puces compteur qui déploient
-     la liste directement dans le panneau À propos (re-clic = referme). */
-  const [detail, setDetail] = useState<string | null>(null);
-
   return (
     <div className="space-y-4">
       <button onClick={onRetour} className="text-[12px] font-bold text-slate-400 hover:text-slate-600">← Contacts</button>
@@ -4180,51 +4174,35 @@ function FicheContact({ etat, id, onRetour, onOuvre, onOuvreFiche }: {
           {/* Colonne gauche : À propos. */}
           <div className="col-roulette">
             <CarteFiche titre="À propos" icone="ℹ️">
-              {/* Propriétés empilées, libellé au-dessus de la valeur. */}
-              <div className="space-y-2.5">
-              <Prop label="Prénom" valeur={c.prenom} />
-              <Prop label="Nom" valeur={c.nom} />
-              <Prop label="Rôle" valeur={c.role} />
-              <Prop label="Email" valeur={c.email} copier />
-              <Prop label="Téléphone" valeur={c.tel} copier />
-              <Prop label="Pipeline actif" valeur={`${actifs.reduce((s, d) => s + d.montant, 0).toLocaleString("fr-FR")} €`} />
+              {/* Panneau v3, même modèle que la fiche entreprise : sections
+                  colorées (Identité / Coordonnées / Activité), champs
+                  éditables DIRECTEMENT sur place, notes en encart ambre. */}
+              <div className="space-y-3.5">
+              <SectionAPropos titre="Identité">
+                <PropTexte label="Prénom" valeur={c.prenom} onChange={(v) => onModifie({ prenom: v })} />
+                <PropTexte label="Nom" valeur={c.nom} onChange={(v) => onModifie({ nom: v })} />
+                <PropTexte label="Rôle" valeur={c.role} onChange={(v) => onModifie({ role: v })} />
+              </SectionAPropos>
+              <SectionAPropos titre="Coordonnées">
+                <PropTexte label="Email" valeur={c.email} onChange={(v) => onModifie({ email: v })} copier />
+                <PropTexte label="Téléphone" valeur={c.tel} onChange={(v) => onModifie({ tel: v })} copier />
+              </SectionAPropos>
+              <SectionAPropos titre="Activité">
+                {/* Champs calculés : lecture seule (même style que la fiche entreprise). */}
+                <div className="mt-1.5 flex items-center justify-between rounded-xl bg-gradient-to-r from-slate-50 to-slate-100/50 px-2.5 py-2">
+                  <span className="text-[9px] font-bold uppercase tracking-[0.13em] text-slate-400">Pipeline actif</span>
+                  <span className="text-[13.5px] font-extrabold text-slate-800">{actifs.reduce((s, d) => s + d.montant, 0).toLocaleString("fr-FR")} €</span>
+                </div>
+              </SectionAPropos>
               </div>
-              {/* Puces compteurs CLIQUABLES (même style que la console équipe) :
-                  un clic déploie la liste ici même, un re-clic la referme. */}
-              <div className="mt-3 flex flex-wrap gap-1">
-                {([["entreprises", "🏢", entreprises.length], ["deals", "🎯", deals.length], ["appels", "🎙️", mesAppels.length], ["taches", "✅", mesTaches.length]] as [string, string, number][]).map(([sec, ico, n]) => (
-                  <button key={sec} onClick={() => setDetail(detail === sec ? null : sec)}
-                    title="Clic pour déplier / refermer"
-                    className={"rounded-full px-2 py-0.5 text-[9.5px] font-bold transition-colors " + (detail === sec ? "bg-cyan-700 text-white" : "border border-slate-200 text-slate-500 hover:border-cyan-400 hover:text-cyan-700")}>{ico} {n} {sec === "entreprises" ? "entreprise" + (n > 1 ? "s" : "") : sec === "deals" ? "deal" + (n > 1 ? "s" : "") : sec === "appels" ? "appel" + (n > 1 ? "s" : "") : "tâche" + (n > 1 ? "s" : "")}</button>
-                ))}
-              </div>
-              {detail && (
-                <div className="mt-2 max-h-56 space-y-1 overflow-y-auto rounded-xl bg-slate-50 p-2">
-                  {detail === "entreprises" && (entreprises.length ? entreprises.map((en) => (
-                    <a key={en.id} href={hrefFiche("entreprise", en.id)} onClick={clicLien(() => onOuvreFiche({ type: "entreprise", id: en.id }))}
-                      className="block rounded-lg bg-white px-2 py-1.5 text-[10.5px] font-bold text-slate-700 shadow-sm hover:text-cyan-700" style={{ textDecoration: "none" }}>
-                      🏢 {en.nomCommercial || en.nom} <span className="font-normal text-slate-400">{en.ville || ""} ↗</span>
-                    </a>
-                  )) : <div className="text-[10px] text-slate-400">Aucune entreprise rattachée.</div>)}
-                  {detail === "deals" && (deals.length ? deals.map((d) => (
-                    <a key={d.id} href={hrefFiche("deal", d.id)} onClick={clicLien(() => onOuvreFiche({ type: "deal", id: d.id }))}
-                      className="block rounded-lg bg-white px-2 py-1.5 text-[10.5px] shadow-sm" style={{ textDecoration: "none" }}>
-                      <span className="font-bold text-slate-700">🎯 {d.nom}</span> <span className="font-normal text-slate-400">{d.montant ? d.montant.toLocaleString("fr-FR") + " € · " : ""}{d.etape} ↗</span>
-                    </a>
-                  )) : <div className="text-[10px] text-slate-400">Aucun deal pour ce contact.</div>)}
-                  {detail === "appels" && (mesAppels.length ? mesAppels.map((ev) => (
-                    <div key={(ev.id || "") + (ev.date || "") + (ev.texte || "").slice(0, 10)} className="rounded-lg bg-white px-2 py-1.5 text-[10.5px] shadow-sm">
-                      <span className="font-bold text-slate-700">🎙️ {(ev.texte || "Appel").slice(0, 70)}</span> <span className="font-normal text-slate-400">{ev.date || "—"}</span>
-                    </div>
-                  )) : <div className="text-[10px] text-slate-400">Aucun appel consigné pour ce contact.</div>)}
-                  {detail === "taches" && (mesTaches.length ? mesTaches.map((ev) => (
-                    <div key={(ev.id || "") + (ev.date || "") + (ev.texte || "").slice(0, 10)} className="rounded-lg bg-white px-2 py-1.5 text-[10.5px] shadow-sm">
-                      <span className="font-bold text-slate-700">✅ {(ev.texte || "Tâche").slice(0, 70)}</span> <span className="font-normal text-slate-400">échéance {ev.echeance || "—"}</span>
-                    </div>
-                  )) : <div className="text-[10px] text-slate-400">Aucune tâche pour ce contact.</div>)}
+              {/* Les notes libres s'affichent en encart sous les propriétés (identique entreprise). */}
+              {c.notes && (
+                <div className="relative mt-3 overflow-hidden rounded-xl bg-amber-50/70 py-2.5 pl-4 pr-3">
+                  <div className="absolute bottom-0 left-0 top-0 w-[3px] bg-gradient-to-b from-amber-400 to-orange-400" />
+                  <div className="text-[9px] font-bold uppercase tracking-[0.13em] text-amber-700/80">📝 Notes</div>
+                  <p className="mt-0.5 whitespace-pre-wrap text-[11.5px] leading-relaxed text-slate-600">{c.notes}</p>
                 </div>
               )}
-              {c.notes && <p className="mt-2 whitespace-pre-wrap rounded-xl bg-slate-50 p-2.5 text-[12.5px] leading-relaxed text-slate-600">{c.notes}</p>}
             </CarteFiche>
           </div>
 
@@ -7090,7 +7068,8 @@ export default function App() {
             onOuvrirDevis={() => ouvrirDevisPour(fiche.id)} />
         ) : fiche?.type === "contact" ? (
           <FicheContact etat={etat} id={fiche.id} onRetour={() => setFiche(null)}
-            onOuvre={setCible} onOuvreFiche={ouvrirFiche} />
+            onOuvre={setCible} onOuvreFiche={ouvrirFiche}
+            onModifie={(patch) => setEtat((e) => ({ ...e, contacts: e.contacts.map((x) => x.id === fiche.id ? { ...x, ...patch } : x) }))} />
         ) : fiche?.type === "deal" ? (
           <FicheDeal etat={etat} id={fiche.id} onRetour={() => setFiche(null)}
             onOuvre={setCible} onOuvreFiche={ouvrirFiche}
