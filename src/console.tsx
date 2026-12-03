@@ -36,7 +36,7 @@ interface DevisC {
   dateEnvoiFr?: string; dateRelanceFr?: string; dateAcceptationFr?: string;
   resume?: { numOffre?: string; commercial?: string; nbChassis?: number; loyerMensuelHT?: number; duree?: number };
 }
-interface DealC { id: string; titre: string; entrepriseId: string; montant: number; etape: string }
+interface DealC { id: string; titre: string; entrepriseId: string; montant: number; etape: string; auteur?: string }
 interface ContactC { id: string; prenom: string; nom: string; entrepriseIds: string[]; tel: string; email: string }
 interface EtatConsole { entreprises: EntrepriseC[]; deals: DealC[]; contacts: ContactC[] }
 
@@ -172,6 +172,9 @@ const commercialDe = (a: ActiviteC) => {
   if (c) return c;
   return EMAIL_EQUIPE[(a.auteur || "").trim().toLowerCase()] || "corentin";
 };
+/* Commercial d'un deal : email « auteur » posé par le CRM à la création,
+   sinon le manager (règle cohérente avec les appels : jamais d'invention). */
+const commercialDeal = (de: { auteur?: string }) => EMAIL_EQUIPE[(de.auteur || "").trim().toLowerCase()] || "corentin";
 const membresEquipe = (acts: { a: ActiviteC }[]): Membre[] => {
   const ids = new Set(["corentin", ...acts.map(({ a }) => commercialDe(a)).filter((x) => x !== "corentin")]);
   const membres = [...ids].map((id) => EQUIPE[id] ?? { id, nom: id, role: "Commercial · détecté via RingOver", initiales: id.slice(0, 2).toUpperCase(), moi: false });
@@ -522,7 +525,9 @@ function Brief({ d, etat, ajustements, onEcouter }: { d: ReturnType<typeof const
 }
 
 /* ═══════════════════ ÉQUIPE (vue manager, façon Modjo) ═══════════════════ */
-function Equipe({ d, ajustements, onVoir }: { d: ReturnType<typeof construire>; ajustements: Ajustements; onVoir: (commercialId: string) => void }) {
+function Equipe({ d, etat, ajustements, onVoir, onOuvreFiche }: { d: ReturnType<typeof construire>; etat: EtatConsole; ajustements: Ajustements; onVoir: (commercialId: string) => void; onOuvreFiche: (f: { type: string; id: string }) => void }) {
+  /* Détail cliquable par membre : deals / suivis / tâches / contacts. */
+  const [detail, setDetail] = useState<{ m: string; s: string } | null>(null);
   const membres = membresEquipe([...d.appels, ...d.taches]);
   return (
     <div className="space-y-4">
@@ -537,7 +542,11 @@ function Equipe({ d, ajustements, onVoir }: { d: ReturnType<typeof construire>; 
           const moy = scores.length ? Math.round((scores.reduce((x, y) => x + y, 0) / scores.length) * 10) / 10 : null;
           const nb7j = as.filter(({ a }) => cleDate(a.dateISO) >= ilYA(7)).length;
           const parType = (["prospection", "entrant", "premier", "suivi", "renouvellement"] as TypeAppel[]).map((t) => ({ t, n: as.filter(({ a }) => typeAuto(a) === t).length })).filter((x) => x.n > 0);
-          const nbTaches = d.taches.filter(({ a }) => commercialDe(a) === m.id).length;
+          const mesDeals = etat.deals.filter((x) => commercialDeal(x) === m.id);
+          const mesTaches = d.taches.filter(({ a }) => commercialDe(a) === m.id);
+          const mesSuivis = as.filter(({ a }) => typeAuto(a) === "suivi");
+          const mesEntreprises = new Set(as.map(({ entreprise }) => entreprise.id));
+          const mesContacts = etat.contacts.filter((c) => c.entrepriseIds.some((eid) => mesEntreprises.has(eid)));
           return (
             <Card key={m.id} className={m.moi ? "border-cyan-300" : ""}>
               <div className="flex items-center justify-between">
@@ -559,9 +568,46 @@ function Equipe({ d, ajustements, onVoir }: { d: ReturnType<typeof construire>; 
                 {parType.map((x) => (
                   <span key={x.t} className="rounded-full border border-slate-200 px-2 py-0.5 text-[9.5px] font-bold text-slate-500">{TYPE_LABEL[x.t]} · {x.n}</span>
                 ))}
-                {nbTaches > 0 && <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[9.5px] font-bold text-emerald-600">✅ {nbTaches} tâche{nbTaches > 1 ? "s" : ""}</span>}
-                {parType.length === 0 && nbTaches === 0 && <span className="text-[10px] text-slate-400">se remplira automatiquement avec les appels</span>}
+                {parType.length === 0 && <span className="text-[10px] text-slate-400">se remplira automatiquement avec les appels</span>}
               </div>
+              <div className="mt-2.5 flex flex-wrap gap-1">
+                {([["deals", "🎯", mesDeals.length], ["suivis", "🔁", mesSuivis.length], ["taches", "✅", mesTaches.length], ["contacts", "📇", mesContacts.length]] as [string, string, number][]).map(([sec, ico, n]) => (
+                  <button key={sec} onClick={() => setDetail(detail && detail.m === m.id && detail.s === sec ? null : { m: m.id, s: sec })}
+                    className={"rounded-full px-2 py-0.5 text-[9.5px] font-bold transition-colors " + (detail && detail.m === m.id && detail.s === sec ? "bg-cyan-700 text-white" : "border border-slate-200 text-slate-500 hover:border-cyan-400 hover:text-cyan-700")}>{ico} {n} {sec === "deals" ? "deal" + (n > 1 ? "s" : "") : sec === "suivis" ? "suivi" + (n > 1 ? "s" : "") : sec === "taches" ? "tâche" + (n > 1 ? "s" : "") : "contact" + (n > 1 ? "s" : "")}</button>
+                ))}
+              </div>
+              {detail && detail.m === m.id && (
+                <div className="mt-2 max-h-56 space-y-1 overflow-y-auto rounded-xl bg-slate-50 p-2">
+                  {detail.s === "deals" && (mesDeals.length ? mesDeals.map((de) => {
+                    const e = d.entrepriseDe(de.entrepriseId);
+                    return (
+                      <a key={de.id} href={hrefDeal(de.id)} onClick={clicDeal(() => onOuvreFiche({ type: "deal", id: de.id }))}
+                        className="block rounded-lg bg-white px-2 py-1.5 text-[10.5px] font-bold text-slate-700 shadow-sm hover:text-cyan-700" style={{ textDecoration: "none" }}>
+                        🎯 {(de.titre || (de as any).nom || "Deal")} <span className="font-normal text-slate-400">{e ? e.nomCommercial || e.nom : "—"} · {de.etape}{de.montant ? " · " + de.montant.toLocaleString("fr-FR") + " €" : ""} ↗</span>
+                      </a>
+                    );
+                  }) : <div className="text-[10px] text-slate-400">Aucun deal pour l'instant — les deals créés depuis son compte apparaîtront ici.</div>)}
+                  {detail.s === "suivis" && (mesSuivis.length ? mesSuivis.map(({ entreprise, a }) => (
+                    <div key={cleAppel(a)} className="rounded-lg bg-white px-2 py-1.5 text-[10.5px] shadow-sm">
+                      <span className="font-bold text-slate-700">🔁 {entreprise.nomCommercial || entreprise.nom}</span> <span className="font-normal text-slate-400">{dateAffiche(a)} · {(a.resumeIA || a.texte || "").slice(0, 80)}</span>
+                    </div>
+                  )) : <div className="text-[10px] text-slate-400">Aucun appel de suivi pour l'instant.</div>)}
+                  {detail.s === "taches" && (mesTaches.length ? mesTaches.map(({ entreprise, a }) => (
+                    <div key={entreprise.id + (a.texte || "") + (a.echeance || "")} className="rounded-lg bg-white px-2 py-1.5 text-[10.5px] shadow-sm">
+                      <span className="font-bold text-slate-700">✅ {(a.texte || "Tâche").slice(0, 70)}</span> <span className="font-normal text-slate-400">{entreprise.nomCommercial || entreprise.nom} · échéance {a.echeance || "—"}</span>
+                    </div>
+                  )) : <div className="text-[10px] text-slate-400">Aucune tâche pour l'instant.</div>)}
+                  {detail.s === "contacts" && (mesContacts.length ? mesContacts.slice(0, 50).map((c) => {
+                    const e = etat.entreprises.find((x) => c.entrepriseIds.includes(x.id));
+                    return (
+                      <a key={c.id} href={"#/contact/" + encodeURIComponent(c.id)} onClick={clicDeal(() => onOuvreFiche({ type: "contact", id: c.id }))}
+                        className="block rounded-lg bg-white px-2 py-1.5 text-[10.5px] font-bold text-slate-700 shadow-sm hover:text-cyan-700" style={{ textDecoration: "none" }}>
+                        📇 {(c.prenom + " " + c.nom).trim()} <span className="font-normal text-slate-400">{e ? e.nomCommercial || e.nom : ""} ↗</span>
+                      </a>
+                    );
+                  }) : <div className="text-[10px] text-slate-400">Aucun contact rattaché à ses comptes pour l'instant.</div>)}
+                </div>
+              )}
               <button onClick={() => onVoir(m.id)} className="mt-3 w-full rounded-xl bg-slate-50 py-1.5 text-[11px] font-bold text-cyan-700 hover:bg-cyan-50">Voir ses conversations →</button>
             </Card>
           );
@@ -1301,7 +1347,7 @@ export function ConsoleManager({ etat, onOuvreFiche }: { etat: EtatConsole; onOu
         ))}
       </div>
       {tab === "brief" && <Brief d={d} etat={etat} ajustements={ajustements} onEcouter={() => setTab("conversations")} />}
-      {tab === "equipe" && <Equipe d={d} ajustements={ajustements} onVoir={voirCommercial} />}
+      {tab === "equipe" && <Equipe d={d} etat={etat} ajustements={ajustements} onVoir={voirCommercial} onOuvreFiche={onOuvreFiche} />}
       {tab === "conversations" && <Conversations d={d} ajustements={ajustements} onAjuste={ajuster} filtre={filtreCommercial} onFiltre={setFiltreCommercial} playlists={playlists} onAjouterPlaylist={ajouterAPlaylist} />}
       {tab === "grille" && <Grille />}
       {tab === "playlists" && <Playlists d={d} playlists={playlists} ajustements={ajustements} onCreer={creerPlaylist} onSupprimer={supprimerPlaylist} onRetirer={retirerDePlaylist} onOuvrir={() => setTab("conversations")} />}
