@@ -1245,7 +1245,7 @@ function StatsDevis({ etat }: { etat: EtatConsole }) {
 }
 
 /* ═══════════════════ CONSOLE (onglets du poste de commandement) ═══════════════════ */
-export /* Ouvrir une fiche deal depuis la console : vraie <a href="#/deal/id"> pour
+/* Ouvrir une fiche deal depuis la console : vraie <a href="#/deal/id"> pour
    que le clic droit / Ctrl+clic / clic molette = « ouvrir dans un nouvel
    onglet » marche naturellement (même mécanique que le reste du CRM).
    Duplicats minimes des helpers hrefFiche/clicLien d'App.tsx (pas d'import
@@ -1257,7 +1257,7 @@ const clicDeal = (ouvrir: () => void) => (ev: React.MouseEvent<HTMLElement>) => 
   ev.stopPropagation();
   ouvrir();
 };
-function ConsoleManager({ etat, onOuvreFiche }: { etat: EtatConsole; onOuvreFiche: (f: { type: string; id: string }) => void }) {
+export function ConsoleManager({ etat, onOuvreFiche }: { etat: EtatConsole; onOuvreFiche: (f: { type: string; id: string }) => void }) {
   const [tab, setTab] = useState("brief");
   const [ajustements, setAjustements] = useState<Ajustements>(() => lireAjustements());
   const [playlists, setPlaylists] = useState<Playlist[]>(() => lirePlaylists());
