@@ -6047,6 +6047,15 @@ export default function App() {
                 : e);
             (etatCharge as any).migAuteur = true;
           }
+          // ── MIGRATION UNIQUE (jouée une seule fois) : les montants des
+          // deals, historiquement saisis en k€, passent en EUROS (× 1000).
+          // Marqueur `migMontantsEuros` persisté dans l'état pour que la
+          // migration ne soit JAMAIS rejouée (les deals créés ensuite sont
+          // directement saisis en € et ne seront pas re-multipliés).
+          if (!(etatCharge as any).migMontantsEuros) {
+            etatCharge.deals = etatCharge.deals.map((x) => (typeof x.montant === "number" && x.montant !== 0 ? { ...x, montant: x.montant * 1000 } : x));
+            (etatCharge as any).migMontantsEuros = true;
+          }
           setEtat(etatCharge);
           setEtatGlobal = setEtat;
           syncDepuisSheet(etatCharge).then((r) => console.log("SYNC SHEET AUTO résultat:", r));
