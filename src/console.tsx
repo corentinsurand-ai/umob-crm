@@ -766,7 +766,15 @@ function Playlists({ d, playlists, ajustements, onCreer, onSupprimer, onRetirer,
 
 /* ═══════════════════ DEALS ═══════════════════ */
 function Deals({ d, etat }: { d: ReturnType<typeof construire>; etat: EtatConsole }) {
+  /* Trois familles : en cours, gagnés, perdus. Par défaut on montre les
+     deals EN COURS (pipeline actif) ; les boutons ci-dessous révèlent les
+     gagnés / perdus, avec leur vrai montant. */
+  const [ongletDeals, setOngletDeals] = useState<"actifs" | "gagnes" | "perdus">("actifs");
+  const gagnes = etat.deals.filter((x) => x.etape === "Gagné");
+  const perdus = etat.deals.filter((x) => x.etape === "Perdu");
   const actifs = etat.deals.filter((x) => x.etape !== "Gagné" && x.etape !== "Perdu");
+  const visibles = ongletDeals === "actifs" ? actifs : ongletDeals === "gagnes" ? gagnes : perdus;
+  const eur = (xs: DealC[]) => xs.reduce((t, x) => t + (x.montant || 0), 0).toLocaleString("fr-FR");
   const sante = (de: DealC) => {
     const e = d.entrepriseDe(de.entrepriseId);
     const appelsE = (e?.activites || []).filter((a) => a.type === "appel");
@@ -779,8 +787,19 @@ function Deals({ d, etat }: { d: ReturnType<typeof construire>; etat: EtatConsol
   };
   return (
     <div className="space-y-3">
-      {actifs.length === 0 && <Card><div className="text-xs text-slate-400">Aucun deal actif. Les deals créés dans le CRM apparaissent ici avec leur santé calculée depuis les appels (règle : jamais d'invention, un deal sans appel est « à surveiller », pas « à risque »).</div></Card>}
-      {actifs.map((de) => {
+      <div className="flex flex-wrap gap-1.5">
+        {([["actifs", "🔄 En cours", actifs.length, "bg-cyan-700 text-white", "border border-slate-200 text-slate-500 hover:border-cyan-400"],
+           ["gagnes", "🏆 Gagnés", gagnes.length, "bg-emerald-600 text-white", "border border-slate-200 text-slate-500 hover:border-emerald-400"],
+           ["perdus", "❌ Perdus", perdus.length, "bg-rose-600 text-white", "border border-slate-200 text-slate-500 hover:border-rose-400"]] as const).map(([id, l, n, actif, inactif]) => (
+          <button key={id} onClick={() => setOngletDeals(id)}
+            className={"rounded-full px-3 py-1 text-[11px] font-bold " + (ongletDeals === id ? actif : inactif)}>{l} · {n}</button>
+        ))}
+        <span className="ml-auto self-center text-[11px] font-bold text-slate-400">
+          {ongletDeals === "actifs" ? "Pipeline actif : " + eur(actifs) + " €" : ongletDeals === "gagnes" ? "Total gagné : " + eur(gagnes) + " €" : "Total perdu : " + eur(perdus) + " €"}
+        </span>
+      </div>
+      {visibles.length === 0 && <Card><div className="text-xs text-slate-400">{ongletDeals === "actifs" ? "Aucun deal actif. Les deals créés dans le CRM apparaissent ici avec leur santé calculée depuis les appels (règle : jamais d'invention, un deal sans appel est « à surveiller », pas « à risque »)." : ongletDeals === "gagnes" ? "Aucun deal gagné pour l'instant." : "Aucun deal perdu — parfait."}</div></Card>}
+      {visibles.map((de) => {
         const e = d.entrepriseDe(de.entrepriseId);
         const [s, pourquoi, c] = sante(de) as any;
         const icone = s === "ok" ? "🟢" : s === "attention" ? "🟡" : "🔴";
