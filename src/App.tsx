@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+successfully downloaded text file (SHA: 8d1c05ed8114976a4c5928f4f16a428a78780b07)import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { supabase, chargerEtat, sauverEtat, initEmpreinte } from "./lib/supabase";
 import { Splash } from "./connexion";
@@ -2814,28 +2814,38 @@ function BadgeStatut({ statut, onChange }: { statut: Statut; onChange: (s: Statu
   );
 }
 
-function EnteteFiche({ initiales, nom, sous, badge, boutons }: { initiales: string; nom: string; sous: string; badge?: React.ReactNode; boutons: React.ReactNode }) {
+/* Dégradé de l'avatar d'en-tête, teinté par le STATUT de la fiche :
+   Client émeraude, Prospect ambre, Suspect gris (palette des badges). */
+const AVATAR_ENTETE: Record<Statut, string> = {
+  Suspect: "linear-gradient(135deg,#94a3b8,#64748b)",
+  Prospect: "linear-gradient(135deg,#f59e0b,#f97316)",
+  Client: "linear-gradient(135deg,#10b981,#0d9488)",
+};
+/* En-tête de fiche v3 SANS bandeau de couleur (demande Corentin) : carte
+   blanche à plat, tout le caractère vient du contenu — avatar 56px en
+   dégradé teinté par le statut, nom en 20px, ligne d'infos en CHIPS
+   discrètes (chaque élément de « sous » séparé par « · » devient une
+   pilule). Prop statut optionnelle : sans statut (fiche deal), l'avatar
+   garde le dégradé neutre bleu-teal. */
+function EnteteFiche({ initiales, nom, sous, badge, boutons, statut }: { initiales: string; nom: string; sous: string; badge?: React.ReactNode; boutons: React.ReactNode; statut?: Statut }) {
   return (
-    // PAS de overflow-hidden sur la carte : le menu déroulant du badge de
-    // statut (top-full, z-30) doit pouvoir dépasser du bandeau.
-    <div className="rounded-2xl border border-slate-200/60 bg-white shadow-[0_2px_12px_rgba(15,23,42,0.06)]">
-      <div className="relative h-16 overflow-hidden rounded-t-2xl" style={{ background: "linear-gradient(120deg,#57c26b,#4f9ee8 55%,#7c6cf0)" }}>
-        <div className="absolute -right-8 -top-10 h-32 w-32 rounded-full bg-white/10" />
-        <div className="absolute right-24 top-2 h-16 w-16 rounded-full bg-white/10" />
-      </div>
-      {/* L'avatar remonte de 24px (-mt-6) pour chevaucher le bandeau,
-          liseré blanc de 4px pour l'effet « photo de profil ». */}
-      <div className="flex flex-wrap items-center gap-3 px-5 pb-4">
-        <div className="-mt-6 flex h-12 w-12 items-center justify-center rounded-2xl border-4 border-white text-[15px] font-black text-white shadow-lg"
-          style={{ background: "linear-gradient(135deg,#0ea5e9,#14b8a6)" }}>
+    <div className="rounded-2xl border border-slate-200/60 bg-white shadow-[0_8px_24px_rgba(15,23,42,0.08)]">
+      <div className="flex flex-wrap items-center gap-3.5 px-5 py-5">
+        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-[17px] font-black text-white shadow-lg shadow-slate-900/15 ring-1 ring-black/5"
+          style={{ background: statut ? AVATAR_ENTETE[statut] : "linear-gradient(135deg,#0ea5e9,#14b8a6)" }}>
           {initiales}
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="text-[18px] font-black tracking-tight text-slate-800">{nom}</div>
+            <div className="text-[20px] font-black tracking-tight text-slate-800">{nom}</div>
             {badge}
           </div>
-          <div className="mt-0.5 truncate text-[12px] font-medium text-slate-400">{sous}</div>
+          {/* Infos en chips : ville, téléphone, site web… une pilule par info. */}
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            {sous.split(/\s+·\s*/).filter(Boolean).map((x, i) => (
+              <span key={i} className="max-w-[240px] truncate rounded-full bg-slate-100/80 px-2 py-0.5 text-[11px] font-semibold text-slate-500">{x}</span>
+            ))}
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">{boutons}</div>
       </div>
@@ -3543,6 +3553,7 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
         initiales={e.nom.slice(0, 2).toUpperCase()}
         nom={e.nom}
         sous={[e.ville, e.tel, e.site].filter(Boolean).join("  ·  ")}
+        statut={e.statut}
         badge={<BadgeStatut statut={e.statut} onChange={(s) => onModifie({ statut: s })} />}
         boutons={
           <>
@@ -3560,8 +3571,7 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
             )}
             {/* Nouveau contact pré-rattaché à cette entreprise (preset). */}
             <button onClick={() => onOuvre({ type: "contact", id: null, preset: e.id })}
-              className="rounded-xl px-3 py-1.5 text-[12px] font-black text-white"
-              style={{ background: "linear-gradient(135deg,#57c26b,#4f9ee8)" }}>
+              className="rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 px-3.5 py-1.5 text-[12px] font-black text-white shadow-lg shadow-emerald-500/25 transition hover:-translate-y-px hover:shadow-emerald-500/40">
               + Contact
             </button>
           </>
