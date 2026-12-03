@@ -1743,7 +1743,7 @@ function Modale({
                     <span className="text-[12px] font-semibold text-slate-700">{d.nom}</span>
                     <span className="flex items-center gap-2">
                       <Badge texte={d.etape} couleur={couleurEtape(d.etape)} />
-                      <span className="text-[11px] font-black text-slate-600">{d.montant} k€</span>
+                      <span className="text-[11px] font-black text-slate-600">{d.montant.toLocaleString("fr-FR")} €</span>
                     </span>
                   </a>
                 ))}
@@ -1843,7 +1843,7 @@ function Modale({
                   <option value="">— Choisir —</option>
                   {contactsEntreprise(deal.entrepriseId).map((x) => <option key={x.id} value={x.id}>{x.prenom} {x.nom}</option>)}
                 </select></div>
-              <div><label className={label}>Montant (k€)</label>
+              <div><label className={label}>Montant (€)</label>
                 <input type="number" className={champ} value={deal.montant} onChange={(e) => setDeal({ ...deal, montant: Number(e.target.value) })} /></div>
               <div><label className={label}>Étape</label>
                 <select className={champ + " bg-white"} value={deal.etape} onChange={(e) => setDeal({ ...deal, etape: e.target.value as Etape })}>
@@ -3484,7 +3484,7 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
               <PropTexte label="Téléphone" valeur={e.tel} onChange={(v) => onModifie({ tel: v })} />
               <PropTexte label="Site web" valeur={e.site} onChange={(v) => onModifie({ site: v })} />
               {/* Champs calculés : lecture seule. */}
-              <Prop label="Pipeline actif" valeur={`${pipeline} k€`} />
+              <Prop label="Pipeline actif" valeur={`${pipeline.toLocaleString("fr-FR")} €`} />
             </div>
             {/* Les notes libres s'affichent en encart sous les propriétés. */}
               {e.notes && <p className="mt-2 whitespace-pre-wrap rounded-xl bg-slate-50 p-2.5 text-[12.5px] leading-relaxed text-slate-600">{e.notes}</p>}
@@ -3911,8 +3911,8 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
             </div>
           </CarteFiche>
 
-          {/* Carte deals : titre avec total en k€, chaque deal ouvre la modale. */}
-          <CarteFiche titre={`Deals (${deals.length} · ${deals.reduce((s, d) => s + d.montant, 0)} k€)`}
+          {/* Carte deals : titre avec total en €, chaque deal ouvre la modale. */}
+          <CarteFiche titre={`Deals (${deals.length} · ${deals.reduce((s, d) => s + d.montant, 0).toLocaleString("fr-FR")} €)`}
             action={<button onClick={() => onOuvre({ type: "deal", id: null, preset: e.id })}
               className="text-[11px] font-bold text-cyan-600 hover:underline">+ Ajouter</button>}>
             {deals.length === 0 && <div className="text-[11.5px] text-slate-400">Aucun deal en cours.</div>}
@@ -3923,7 +3923,7 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
                   <span className="block truncate text-[12px] font-bold text-slate-700">{d.nom}</span>
                   <span className="mt-0.5 flex items-center gap-2">
                     <Badge texte={d.etape} couleur={couleurEtape(d.etape)} />
-                    <span className="text-[11px] font-black text-slate-600">{d.montant} k€</span>
+                    <span className="text-[11px] font-black text-slate-600">{d.montant.toLocaleString("fr-FR")} €</span>
                   </span>
                 </a>
               ))}
@@ -3951,7 +3951,7 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
                 e.immatriculations ? "Immatriculations de la flotte : " + e.immatriculations + "." : "",
                 (etat.contacts.filter((x) => x.entrepriseIds.includes(e.id)).length > 0 ? "Les contacts de " + e.nom + " sont : " + etat.contacts.filter((x) => x.entrepriseIds.includes(e.id)).map((x) => x.prenom + " " + x.nom).join(", ") + "." : ""),
                 ...etat.contacts.filter((x) => x.entrepriseIds.includes(e.id)).map((x) => x.prenom + " " + x.nom + (x.role ? " (" + x.role + ")" : "") + " est un contact de " + e.nom + (x.tel ? " — tél. " + x.tel : "") + (x.email ? " — email " + x.email : "") + "."),
-                ...etat.deals.filter((d) => d.entrepriseId === e.id).map((d) => "Deal « " + d.nom + " » : " + d.montant + " k€, étape « " + d.etape + " »" + (d.action ? ", prochaine action : " + d.action + (d.echeance ? " (le " + d.echeance + ")" : "") : "") + "."),
+                ...etat.deals.filter((d) => d.entrepriseId === e.id).map((d) => "Deal « " + d.nom + " » : " + d.montant.toLocaleString("fr-FR") + " €, étape « " + d.etape + " »" + (d.action ? ", prochaine action : " + d.action + (d.echeance ? " (le " + d.echeance + ")" : "") : "") + "."),
                 (events.length > 0 ? "Dernière activité : " + events[0].texte + "." : ""),
               ].filter(Boolean)}
               suggestions={["Quand se termine le contrat ?", "Quels modèles loue ce client ?", "Qui sont les contacts ?", "Où se situe l'entreprise ?", "Quelle est la dernière activité ?"]} />
@@ -4033,7 +4033,7 @@ function FicheContact({ etat, id, onRetour, onOuvre, onOuvreFiche }: {
               <Prop label="Téléphone" valeur={c.tel} />
               <Prop label="Entreprises" valeur={entreprises.map((x) => x.nom).join(", ") || "—"} />
               <Prop label="Deals" valeur={String(deals.length)} />
-              <Prop label="Pipeline actif" valeur={`${actifs.reduce((s, d) => s + d.montant, 0)} k€`} />
+              <Prop label="Pipeline actif" valeur={`${actifs.reduce((s, d) => s + d.montant, 0).toLocaleString("fr-FR")} €`} />
               </div>
               {c.notes && <p className="mt-2 whitespace-pre-wrap rounded-xl bg-slate-50 p-2.5 text-[12.5px] leading-relaxed text-slate-600">{c.notes}</p>}
             </CarteFiche>
@@ -4083,7 +4083,7 @@ function FicheContact({ etat, id, onRetour, onOuvre, onOuvreFiche }: {
                   <span className="block truncate text-[12px] font-bold text-slate-700">{d.nom}</span>
                   <span className="mt-0.5 flex items-center gap-2">
                     <Badge texte={d.etape} couleur={couleurEtape(d.etape)} />
-                    <span className="text-[11px] font-black text-slate-600">{d.montant} k€</span>
+                    <span className="text-[11px] font-black text-slate-600">{d.montant.toLocaleString("fr-FR")} €</span>
                   </span>
                 </a>
               ))}
@@ -4095,7 +4095,7 @@ function FicheContact({ etat, id, onRetour, onOuvre, onOuvreFiche }: {
               faits={[
                 c.prenom + " " + c.nom + (c.role ? " est " + c.role : "") + (c.email ? " — email " + c.email : "") + (c.tel ? " — tél. " + c.tel : "") + ".",
                 ...etat.entreprises.filter((x) => (c.entrepriseIds || []).includes(x.id)).map((x) => c.prenom + " " + c.nom + " est rattaché à " + x.nom + (x.ville ? " (" + x.ville + ")" : "") + ", statut « " + x.statut + " »" + (x.tel ? " — tél. " + x.tel : "") + "."),
-                ...etat.deals.filter((d) => d.contactId === c.id).map((d) => "Deal « " + d.nom + " » : " + d.montant + " k€, étape « " + d.etape + " »" + (d.action ? ", prochaine action : " + d.action : "") + "."),
+                ...etat.deals.filter((d) => d.contactId === c.id).map((d) => "Deal « " + d.nom + " » : " + d.montant.toLocaleString("fr-FR") + " €, étape « " + d.etape + " »" + (d.action ? ", prochaine action : " + d.action : "") + "."),
                 ...events.map((ev) => META_ACT[ev.type || "note"].libelle + " du " + ev.date + " : " + ev.texte + "."),
               ].filter(Boolean)}
               suggestions={["Quelles sont ses entreprises ?", "Quel est son email ?", "Quelle est la dernière activité ?"]} />
@@ -4138,7 +4138,7 @@ function FicheDeal({ etat, id, onRetour, onOuvre, onOuvreFiche, onModifie }: {
       <EnteteFiche
         initiales={d.nom.slice(0, 2).toUpperCase()}
         nom={d.nom}
-        sous={[entreprise?.nom, contact ? contact.prenom + " " + contact.nom : "", d.montant + " k€", d.etape].filter(Boolean).join("  ·  ")}
+        sous={[entreprise?.nom, contact ? contact.prenom + " " + contact.nom : "", d.montant.toLocaleString("fr-FR") + " €", d.etape].filter(Boolean).join("  ·  ")}
         boutons={
           <button onClick={() => onOuvre({ type: "deal", id: d.id, preset: "" })}
             className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-[12px] font-bold text-slate-600 shadow-sm transition hover:-translate-y-px hover:bg-slate-50">
@@ -4157,8 +4157,8 @@ function FicheDeal({ etat, id, onRetour, onOuvre, onOuvreFiche, onModifie }: {
               {/* L'étape change via le select ; le changement est tracé
                   automatiquement dans l'historique (comme la modale/kanban). */}
               <PropSelect label="Étape" valeur={d.etape} options={ETAPES.map((x) => x.nom)} onChange={(v) => onModifie({ etape: v as Etape })} />
-              {/* Montant en k€ : saisie libre convertie en nombre (virgule acceptée). */}
-              <PropTexte label="Montant (k€)" valeur={String(d.montant)} onChange={(v) => onModifie({ montant: v.trim() === "" ? 0 : Number(v.replace(",", ".")) || 0 })} />
+              {/* Montant en € : saisie libre convertie en nombre (virgule acceptée). */}
+              <PropTexte label="Montant (€)" valeur={String(d.montant)} onChange={(v) => onModifie({ montant: v.trim() === "" ? 0 : Number(v.replace(",", ".")) || 0 })} />
               <PropTexte label="Prochaine action" valeur={d.action} onChange={(v) => onModifie({ action: v })} />
               <PropTexte label="Échéance" valeur={d.echeance} onChange={(v) => onModifie({ echeance: v })} />
               {/* Bascule « faite / à faire » : gros bouton explicite. */}
@@ -4226,7 +4226,7 @@ function FicheDeal({ etat, id, onRetour, onOuvre, onOuvreFiche, onModifie }: {
             {/* Résumé « IA » + zone de questions. */}
             <ResumeIA nom={d.nom} events={events} prochaine={prochaine}
               faits={[
-                "Deal « " + d.nom + " » : " + d.montant + " k€, étape « " + d.etape + " ».",
+                "Deal « " + d.nom + " » : " + d.montant.toLocaleString("fr-FR") + " €, étape « " + d.etape + " ».",
                 entreprise ? "Deal porté par " + entreprise.nom + (entreprise.ville ? " (" + entreprise.ville + ")" : "") + ", statut « " + entreprise.statut + " »." : "",
                 contact ? "Contact référent : " + contact.prenom + " " + contact.nom + (contact.role ? " (" + contact.role + ")" : "") + (contact.tel ? " — tél. " + contact.tel : "") + (contact.email ? " — email " + contact.email : "") + "." : "",
                 d.action ? "Prochaine action : " + d.action + (d.fait ? " (faite)" : "") + (d.echeance ? " — échéance " + d.echeance : "") + "." : "",
@@ -5065,8 +5065,8 @@ function VueDashboard({ etat, onOuvre }: { etat: Etat; onOuvre: (c: Cible) => vo
   const closing = fermes ? Math.round((etat.deals.filter((d) => d.etape === "Gagné").length / fermes) * 100) : 0;
 
   const kpis = [
-    { label: "Pipeline actif", valeur: `${pipeline} k€`, couleur: "#4f9ee8" },
-    { label: "Signés", valeur: `${gagnes} k€`, couleur: "#57c26b" },
+    { label: "Pipeline actif", valeur: `${pipeline.toLocaleString("fr-FR")} €`, couleur: "#4f9ee8" },
+    { label: "Signés", valeur: `${gagnes.toLocaleString("fr-FR")} €`, couleur: "#57c26b" },
     { label: "Taux de closing", valeur: `${closing} %`, couleur: "#8b5cf6" },
     { label: "Deals actifs", valeur: actifs.length, couleur: "#ef8f3c" },
     { label: "Entreprises", valeur: etat.entreprises.length, couleur: "#0ea5e9" },
@@ -5101,7 +5101,7 @@ function VueDashboard({ etat, onOuvre }: { etat: Etat; onOuvre: (c: Cible) => vo
                 <div key={x.nom}>
                   <div className="mb-1 flex items-center justify-between text-[11px]">
                     <span className="font-semibold text-slate-600">{x.nom}</span>
-                    <span className="font-black text-slate-500">{ds.length} · {total} k€</span>
+                    <span className="font-black text-slate-500">{ds.length} · {total.toLocaleString("fr-FR")} €</span>
                   </div>
                   <div className="h-2 overflow-hidden rounded-full bg-slate-100">
                     <div className="h-full rounded-full" style={{ width: `${(total / max) * 100}%`, background: x.couleur }} />
@@ -5275,7 +5275,7 @@ function VueEntreprises({ etat, recherche, onOuvre, onModifie }: { etat: Etat; r
     { cle: "modeles", label: "Modèles", get: (e) => (e.modeles || []).join(", ") },
     { cle: "nbContacts", label: "Nb contacts", get: (e) => String(index.nbContacts[e.id] || 0) },
     { cle: "deals", label: "Deals actifs", get: (e) => String((index.dealsActifs[e.id] || []).length) },
-    { cle: "pipeline", label: "Pipeline k€", get: (e) => String((index.dealsActifs[e.id] || []).reduce((s, d) => s + d.montant, 0)) },
+    { cle: "pipeline", label: "Pipeline €", get: (e) => String((index.dealsActifs[e.id] || []).reduce((s, d) => s + d.montant, 0)) },
     { cle: "origine", label: "Origine", get: (e) => e.origine || "" },
     { cle: "notes", label: "Notes", get: (e) => (e.notes || "").replace(/\n/g, " ⏎ ") },
   ];
@@ -5404,7 +5404,7 @@ function VueEntreprises({ etat, recherche, onOuvre, onModifie }: { etat: Etat; r
                 <td className="whitespace-nowrap px-4 py-2.5 text-[12.5px] text-slate-500">{e.tel || "—"}</td>
                 <td className="whitespace-nowrap px-4 py-2.5 text-[12.5px] font-bold text-slate-600">{nbC}</td>
                 <td className="whitespace-nowrap px-4 py-2.5 text-[12.5px] font-bold text-slate-600">{actifs.length}</td>
-                <td className="whitespace-nowrap px-4 py-2.5 text-right text-[12.5px] font-black text-slate-700">{actifs.reduce((s, d) => s + d.montant, 0)} k€</td>
+                <td className="whitespace-nowrap px-4 py-2.5 text-right text-[12.5px] font-black text-slate-700">{actifs.reduce((s, d) => s + d.montant, 0).toLocaleString("fr-FR")} €</td>
               </tr>
             );
           })}
@@ -5597,7 +5597,7 @@ function VueDeals({ etat, recherche, onOuvre, monEmail }: { etat: Etat; recherch
                     </span>
                   ) : <span className="text-[12px] text-slate-400">—</span>}
                 </td>
-                <td className="whitespace-nowrap px-4 py-2.5 text-right text-[13px] font-black text-slate-700">{d.montant} k€</td>
+                <td className="whitespace-nowrap px-4 py-2.5 text-right text-[13px] font-black text-slate-700">{d.montant.toLocaleString("fr-FR")} €</td>
               </tr>
             );
           })}
@@ -5615,7 +5615,7 @@ function VueDeals({ etat, recherche, onOuvre, monEmail }: { etat: Etat; recherch
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-100 bg-slate-50/60 px-4 py-2 text-[11px] font-bold text-slate-500">
         <span>{liste.length} deal{liste.length > 1 ? "s" : ""}</span>
         <span>· {actifs.length} actif{actifs.length > 1 ? "s" : ""}</span>
-        <span>· {totalActif} k€ en jeu</span>
+        <span>· {totalActif.toLocaleString("fr-FR")} € en jeu</span>
         {nbRetard > 0 && <span className="text-red-500">· ⚠️ {nbRetard} en retard</span>}
       </div>
     </div>
@@ -5656,14 +5656,14 @@ function VuePipeline({ etat, recherche, onOuvre, onMove }: {
             className="flex min-h-[300px] flex-col rounded-2xl border p-3 transition-colors"
             style={{ background: survol === col.nom ? `${col.couleur}0f` : "#f8fafc", borderColor: survol === col.nom ? col.couleur : "#e2e8f0" }}
           >
-            {/* En-tête de colonne : étape + compteur (nombre de deals · total k€). */}
+            {/* En-tête de colonne : étape + compteur (nombre de deals · total €). */}
             <div className="mb-3 flex items-center justify-between">
               <span className="flex items-center gap-2 text-[12px] font-black text-slate-700">
                 <span className="h-2 w-2 rounded-full" style={{ background: col.couleur }} />
                 {col.nom}
               </span>
               <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-slate-500 shadow-sm">
-                {cartes.length} · {total} k€
+                {cartes.length} · {total.toLocaleString("fr-FR")} €
               </span>
             </div>
             <div className="flex flex-1 flex-col gap-2.5">
@@ -5682,7 +5682,7 @@ function VuePipeline({ etat, recherche, onOuvre, onMove }: {
                     className="block cursor-pointer rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition-shadow hover:shadow-md">
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate text-[12.5px] font-bold text-slate-800">{d.nom}</span>
-                      <span className="text-[12px] font-black" style={{ color: col.couleur }}>{d.montant} k€</span>
+                      <span className="text-[12px] font-black" style={{ color: col.couleur }}>{d.montant.toLocaleString("fr-FR")} €</span>
                     </div>
                     <div className="mt-1 text-[10.5px] text-slate-500">{e?.nom}{c ? ` · ${c.prenom} ${c.nom}` : ""}</div>
                     {/* Prochaine action du deal, avec pastille verte si « fait ». */}
