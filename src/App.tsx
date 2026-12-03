@@ -2377,7 +2377,7 @@ function Chronologie({ events, onOuvre, contacts, deals, onSupprimer, onMaj, onO
   return (
     <div className="relative">
       {/* Ligne verticale continue derrière les cartes */}
-      <div className="absolute bottom-3 left-[17px] top-3 w-[2px] rounded-full bg-slate-200" />
+      <div className="absolute bottom-3 left-[17px] top-3 w-[2px] rounded-full bg-slate-300" />
       <div className="space-y-4">
         {groupes.map((g) => (
           <div key={g.cle + g.items.length} className="space-y-2.5">
@@ -2402,7 +2402,7 @@ function Chronologie({ events, onOuvre, contacts, deals, onSupprimer, onMaj, onO
                     style={{ background: meta.couleur + "18", borderColor: meta.couleur + "44" }}
                     title={meta.libelle}>{meta.icone}</span>
                   {/* Carte */}
-                  <div className={"min-w-0 flex-1 rounded-2xl border p-3 shadow-sm transition-colors " + (tacheFaite ? "border-slate-100 bg-slate-50/60" : "border-slate-200 bg-white hover:border-slate-300")}>
+                  <div className={"min-w-0 flex-1 rounded-2xl border p-3 shadow-[0_1px_4px_rgba(15,23,42,0.05)] transition-colors " + (tacheFaite ? "border-slate-100 bg-slate-50/60" : "border-slate-200 bg-white hover:border-slate-300")}>
                     {/* Ligne 1 : type + statut + heure + auteur + actions au survol */}
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="rounded-full px-2 py-0.5 text-[9.5px] font-black uppercase tracking-wider"
@@ -3752,7 +3752,7 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
                 className="rounded-xl bg-gradient-to-r from-emerald-400 to-sky-500 px-3 py-1.5 text-[12px] font-black text-white shadow-md transition hover:-translate-y-px hover:brightness-105">➕ Consigner</button>
             </div>
             <ComposerActivites onAjouter={ajouterActivite} contacts={contacts} deals={deals} onOuvrirDevis={onOuvrirDevis} />
-            <div className="mt-3">
+            <div className="mt-3 rounded-xl bg-slate-50/70 p-2.5">
               <Chronologie events={events} onOuvre={onOuvre} contacts={contacts} deals={deals} onSupprimer={onSupprimerActivite} onMaj={onMajActivite} onOuvrirTache={setTachePanel} />
             </div>
             {/* Panneau « tâche » de la timeline : MÊME modale que l'agenda,
@@ -4114,7 +4114,7 @@ function FicheContact({ etat, id, onRetour, onOuvre, onOuvreFiche }: {
             <div className="mb-3 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2 text-[11.5px] font-medium text-slate-400">
               ℹ️ Les activités se consignent depuis la fiche d'une entreprise — chaque activité peut être reliée à {c.prenom}. Elles s'affichent ici automatiquement.
             </div>
-            <Chronologie events={events} onOuvre={onOuvre} contacts={[c]} deals={deals} />
+            <div className="rounded-xl bg-slate-50/70 p-2.5"><Chronologie events={events} onOuvre={onOuvre} contacts={[c]} deals={deals} /></div>
           </div>
 
           {/* Colonne droite : associations puis résumé. */}
@@ -4255,7 +4255,7 @@ function FicheDeal({ etat, id, onRetour, onOuvre, onOuvreFiche, onModifie }: {
             <div className="mb-3 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2 text-[11.5px] font-medium text-slate-400">
               ℹ️ Les activités se consignent depuis la fiche de l'entreprise {entreprise ? <span className="font-bold text-slate-500">{entreprise.nom}</span> : ""} — chaque activité peut être reliée à ce deal. Elles s'affichent ici automatiquement.
             </div>
-            <Chronologie events={events} onOuvre={onOuvre} contacts={contact ? [contact] : []} deals={[d]} />
+            <div className="rounded-xl bg-slate-50/70 p-2.5"><Chronologie events={events} onOuvre={onOuvre} contacts={contact ? [contact] : []} deals={[d]} /></div>
           </div>
 
           {/* Colonne droite : associations puis résumé. */}
