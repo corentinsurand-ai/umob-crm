@@ -1,4 +1,4 @@
-successfully downloaded text file (SHA: 8d1c05ed8114976a4c5928f4f16a428a78780b07)import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { supabase, chargerEtat, sauverEtat, initEmpreinte } from "./lib/supabase";
 import { Splash } from "./connexion";
