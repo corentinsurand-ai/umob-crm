@@ -2320,6 +2320,10 @@ const triRecentes = (a: Activite, b: Activite) =>
 //  - une activité de la fiche elle-même (note, appel… sans deal rattaché)
 //  - une activité d'un deal associé (porte une référence `deal` → lien cliquable)
 function Chronologie({ events, onOuvre, contacts, deals, onSupprimer, onMaj, onOuvrirTache }: { events: (Activite & { deal?: Deal })[]; onOuvre: (c: Cible) => void; contacts?: Contact[]; deals?: Deal[]; onSupprimer?: (ev: Activite & { deal?: Deal }) => void; onMaj?: (ev: Activite & { deal?: Deal }, patch: Partial<Activite>) => void; onOuvrirTache?: (ev: Activite & { deal?: Deal }) => void }) {
+  const [regenResume, setRegenResume] = useState<{ i: number; enCours: boolean; erreur: string }>({ i: -1, enCours: false, erreur: "" });
+  const [edition, setEdition] = useState<{ i: number; texte: string; dateISO: string } | null>(null);
+  // Panneau IA des appels : repliable (ouvert par défaut).
+  const [iaFermee, setIaFermee] = useState<Record<number, boolean>>({});
   if (events.length === 0) {
     return (
       <div className="text-[12px] text-slate-400">
@@ -2328,20 +2332,15 @@ function Chronologie({ events, onOuvre, contacts, deals, onSupprimer, onMaj, onO
     );
   }
   // ── Régénération manuelle du résumé IA d'un appel (bouton « ✨↻ Régénérer ») :
-  // la transcription est envoyée à /api/regenerer-resume (Mistral) et
-  // l'activité est mise à jour en place via onMaj — la sauvegarde
-  // habituelle de l'état persiste le nouveau résumé dans Supabase.
-  const [regenResume, setRegenResume] = useState<{ i: number; enCours: boolean; erreur: string }>({ i: -1, enCours: false, erreur: "" });
-  // ── Édition en place d'une activité (bouton ✏️) : texte + date de réalisation,
-  //    enregistrés via onMaj (même mécanisme immuable que la suppression). ──
-  const [edition, setEdition] = useState<{ i: number; texte: string; dateISO: string } | null>(null);
+  //    la transcription est envoyée à /api/regenerer-resume (Mistral) et
+  //    l'activité est mise à jour en place via onMaj. ──
   const regenererResumeIA = async (ev: Activite, i: number) => {
     if (!ev.transcription || regenResume.enCours) return;
     setRegenResume({ i, enCours: true, erreur: "" });
     try {
       const r = await fetch("/api/regenerer-resume", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ transcription: ev.transcription }) });
       const j: any = await r.json().catch(() => null);
-      if (!r.ok || !j || !j.ok) { setRegenResume({ i, enCours: false, erreur: (j && j.erreur) || "erreur " + r.status }); return; }
+      if (!r.ok || !j || !j.ok) { setRegenResume({ i: -1, enCours: false, erreur: (j && j.erreur) || "erreur " + r.status }); return; }
       const patch: any = {};
       if (j.resumeIA) patch.resumeIA = String(j.resumeIA);
       if (j.sentiment) patch.sentiment = String(j.sentiment);
@@ -2350,160 +2349,209 @@ function Chronologie({ events, onOuvre, contacts, deals, onSupprimer, onMaj, onO
       if (j.scorecard) patch.scorecard = j.scorecard;
       if (Object.keys(patch).length) onMaj?.(ev, patch);
       setRegenResume({ i: -1, enCours: false, erreur: "" });
-    } catch (e: any) { setRegenResume({ i, enCours: false, erreur: String((e && e.message) || e || "erreur réseau") }); }
+    } catch (e: any) { setRegenResume({ i: -1, enCours: false, erreur: String((e && e.message) || e || "erreur réseau") }); }
   };
+  // ── En-tête de groupe de date : chip discret « 3 déc. 2026 » (les events
+  //    arrivent déjà triés du plus récent au plus ancien, donc les activités
+  //    d'une même journée sont consécutives). ──
+  const MOIS_TL = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+  const cleDate = (ev: Activite & { deal?: Deal }) => ev.dateISO || ev.date || "";
+  const chipDate = (cle: string) => {
+    const isoM = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(cle);
+    if (isoM) return Number(isoM[3]) + " " + MOIS_TL[Number(isoM[2]) - 1] + " " + isoM[1];
+    const sM = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/.exec((cle || "").trim());
+    if (sM) {
+      const a = sM[3] ? Number(sM[3].length === 2 ? "20" + sM[3] : sM[3]) : new Date().getFullYear();
+      return Number(sM[1]) + " " + MOIS_TL[Number(sM[2]) - 1] + " " + a;
+    }
+    if ((cle || "").trim() === "auj.") return "Aujourd'hui";
+    return cle;
+  };
+  const groupes: { cle: string; items: { ev: Activite & { deal?: Deal }; i: number }[] }[] = [];
+  events.forEach((ev, i) => {
+    const cle = cleDate(ev);
+    const dernier = groupes[groupes.length - 1];
+    if (dernier && dernier.cle === cle) dernier.items.push({ ev, i });
+    else groupes.push({ cle, items: [{ ev, i }] });
+  });
   return (
-    <div className="divide-y divide-slate-50">
-      {events.map((ev, i) => {
-        // Rétro-compatibilité : les anciennes activités (pré-typage) n'ont pas de
-        // `type` → note par défaut.
-        const typeEff: TypeActivite = ev.type ?? "note";
-        const meta = META_ACT[typeEff]; // icône/couleur/libellé du type
-        // Résolution des liens de l'activité : contact lié et/ou deal lié.
-        const ct = ev.contactId ? (contacts || []).find((x) => x.id === ev.contactId) : null;
-        const dd = ev.dealId ? (deals || []).find((x) => x.id === ev.dealId) : null;
-        return (
-          <div key={i} className="group/act flex items-start gap-3 py-2.5">
-            {/* Poubelle : suppression de l'activité en cas d'erreur (visible au
-                survol de la ligne, confirmation demandée). Rendue uniquement si
-                le parent fournit un handler (fiche entreprise). */}
-            {/* Pastille de l'icône : couleur du type à ~9% d'opacité (suffixe "18"). */}
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-100 bg-white text-[14px] shadow-sm"
-              style={{ background: `${meta.couleur}18` }}>{meta.icone}</span>
-            <div className="min-w-0 flex-1">
-              <div className="text-[10px] font-black uppercase tracking-wider" style={{ color: meta.couleur }}>{meta.libelle}</div>
-              {/* Badge « À faire / Réalisée » des tâches & réunions : cliquable
-                  quand le parent fournit onMaj (clôturer / rouvrir en place). */}
-              {(onMaj || onOuvrirTache) && (ev.type === "tache" || ev.type === "reunion") && (ev.fait ? (
-                <button onClick={() => onOuvrirTache ? onOuvrirTache(ev) : onMaj?.(ev, { fait: false, clotureLe: undefined })}
-                  title="Tâche clôturée — cliquer pour la rouvrir"
-                  className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-700 hover:bg-emerald-200">
-                  ✓ Réalisée{ev.clotureLe ? " le " + ev.clotureLe : ""} · rouvrir
-                </button>
-              ) : (
-                <button onClick={() => onOuvrirTache ? onOuvrirTache(ev) : onMaj?.(ev, { fait: true, clotureLe: dateParis() })}
-                  title="Marquer cette tâche comme réalisée"
-                  className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-black text-violet-700 hover:bg-violet-200">
-                  ○ À faire · cliquer pour clôturer
-                </button>
-              ))}
-              {edition && edition.i === i && onMaj ? (
-                <div className="mt-1 space-y-1.5">
-                  <textarea value={edition.texte} rows={3} onChange={(e2) => setEdition({ ...edition, texte: e2.target.value })}
-                    className="w-full rounded-lg border border-cyan-300 bg-white px-2 py-1.5 text-[12.5px] leading-relaxed text-slate-700 outline-none focus:border-cyan-500" />
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <input type="date" value={edition.dateISO} onChange={(e2) => setEdition({ ...edition, dateISO: e2.target.value })}
-                      title="Date de réalisation de l'activité"
-                      className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11.5px] font-semibold text-slate-600" />
-                    <button
-                      disabled={!edition.texte.trim()}
-                      onClick={() => {
-                        const iso = edition.dateISO || isoParis();
-                        const p = iso.split("-");
-                        const fr = p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso;
-                        onMaj(ev, { texte: edition.texte.trim(), dateISO: iso, date: fr === dateParis() ? "auj." : fr });
-                        setEdition(null);
-                      }}
-                      className="rounded-lg bg-emerald-100 px-2 py-0.5 text-[11px] font-black text-emerald-700 hover:bg-emerald-200 disabled:opacity-40">✓ Enregistrer</button>
-                    <button onClick={() => setEdition(null)}
-                      className="rounded-lg border border-slate-200 px-2 py-0.5 text-[11px] font-bold text-slate-500 hover:bg-slate-50">Annuler</button>
-                  </div>
-                </div>
-              ) : (
-                <div className={"text-[12.5px] leading-relaxed " + (ev.fait ? "text-slate-400 line-through" : "text-slate-700")}>{ev.texte}</div>
-              )}
-              {(ev.type === "appel" && !!(ev.resumeIA || ev.transcription || ev.sentiment)) && (
-                <div className="mt-1.5 rounded-lg border border-emerald-100 bg-emerald-50/60 px-2.5 py-2">
-                  <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-bold">
-                    {!!ev.sentiment && (
-                      <span className={"rounded-full px-2 py-0.5 " + (ev.sentiment === "positif" ? "bg-emerald-100 text-emerald-700" : ev.sentiment === "négatif" ? "bg-rose-100 text-rose-700" : "bg-slate-200 text-slate-600")}>{"Sentiment : " + ev.sentiment}</span>
-                    )}
-                    {!!ev.scoreIA && (
-                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-700">{"Score appel : " + ev.scoreIA + "/5"}</span>
-                    )}
-                    <span className="text-slate-400">✨ analyse IA de l'appel Ringover</span>
-                    {!!ev.transcription && onMaj && (
-                      <button onClick={() => regenererResumeIA(ev, i)}
-                        disabled={regenResume.enCours}
-                        title="Relance l'analyse IA sur la transcription (résumé, sentiment, score, sujets)"
-                        className="rounded-full bg-cyan-100 px-2 py-0.5 text-cyan-700 hover:bg-cyan-200 disabled:opacity-50">
-                        {(regenResume.enCours && regenResume.i === i) ? "⏳ Analyse…" : "✨↻ Régénérer"}
-                      </button>
-                    )}
-                  </div>
-                  {(regenResume.i === i && !!regenResume.erreur) && (
-                    <div className="mt-1 text-[10.5px] font-semibold text-rose-600">{"⚠️ " + regenResume.erreur}</div>
-                  )}
-                  {!!ev.resumeIA && <div className="mt-1 text-[12px] leading-relaxed text-slate-700">{ev.resumeIA}</div>}
-                  {!!ev.sujets && <div className="mt-1 text-[11px] text-slate-500">{"Sujets / signaux : " + ev.sujets}</div>}
-                  {!!ev.scorecard && (
-                    <div className="mt-1.5 rounded-lg bg-white/80 px-2 py-1.5">
-                      <div className="text-[9.5px] font-bold uppercase tracking-wider text-cyan-800 mb-1">📋 Scorecard Plan de vente U'mob (0 à 2 par critère)</div>
-                      <div className="space-y-0.5">
-                        {CRITERES_SCORECARD.map(([k, l]) => {
-                          const c = ev.scorecard?.[k];
-                          const n = typeof c?.note === "number" ? c.note : 0;
-                          return (
-                            <div key={k} className="flex items-start gap-1.5 text-[10.5px]">
-                              <span className={"shrink-0 rounded px-1 py-0.5 font-bold " + (n === 2 ? "bg-emerald-100 text-emerald-700" : n === 1 ? "bg-amber-100 text-amber-700" : "bg-rose-100 text-rose-700")}>{n}/2</span>
-                              <span className="text-slate-600">{l}{c && c.j ? <span className="text-slate-400"> — {c.j}</span> : null}</span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                  {!!ev.transcription && (
-                    <details className="mt-1">
-                      <summary className="cursor-pointer text-[11px] font-semibold text-cyan-600">📄 Transcription de l'appel</summary>
-                      <div className="mt-1 whitespace-pre-wrap text-[11.5px] leading-relaxed text-slate-600">{ev.transcription}</div>
-                    </details>
-                  )}
-                  {!!ev.urlEnregistrement && (
-                    <a href={ev.urlEnregistrement} target="_blank" rel="noreferrer" className="mt-1 inline-block text-[11px] font-semibold text-cyan-600 hover:underline">▶️ Écouter l'enregistrement</a>
-                  )}
-                </div>
-              )}
-              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
-                <span className="font-bold">{(ev.dateISO || ev.date) + ((ev.heure || (/^\d{1,2}:\d{2}$/.test(ev.date || "") ? ev.date : "")) ? " · " + (ev.heure || (/^\d{1,2}:\d{2}$/.test(ev.date || "") ? ev.date : "")) : "")}</span>
-                {/* Qui a fait l'action : créateur attribué automatiquement (badge, email au survol). */}
-                {!!ev.auteur && <span className="font-bold text-slate-500" title={ev.auteur}>👤 {nomAuteur(ev.auteur)}</span>}
-                {/* Badge d'échéance pour les tâches et réunions planifiées. */}
-                {ev.echeance && <Badge texte={`échéance ${ev.echeance}${ev.heureEche ? " · " + ev.heureEche : ""}`} couleur={meta.couleur} />}
-                {/* Lien vers le contact rattaché à l'activité (ouvre la modale). */}
-                {ct && (
-                  <a href={hrefFiche("contact", ct.id)} onClick={clicLien(() => onOuvre({ type: "contact", id: ct.id }))}
-                    className="truncate font-semibold text-cyan-600 hover:underline">👤 {ct.prenom} {ct.nom}</a>
-                )}
-                {/* Lien vers le deal rattaché à l'activité (ouvre la modale deal). */}
-                {(dd || ev.deal) && (
-                  <a href={hrefFiche("deal", (dd || ev.deal!).id)} onClick={clicLien(() => onOuvre({ type: "deal", id: (dd || ev.deal!).id }))}
-                    className="truncate font-semibold text-cyan-600 hover:underline">{(dd || ev.deal!).nom}</a>
-                )}
-              </div>
+    <div className="relative">
+      {/* Ligne verticale continue derrière les cartes */}
+      <div className="absolute bottom-3 left-[17px] top-3 w-[2px] rounded-full bg-slate-200" />
+      <div className="space-y-4">
+        {groupes.map((g) => (
+          <div key={g.cle + g.items.length} className="space-y-2.5">
+            {/* Chip de date */}
+            <div className="relative z-10 -mb-1.5 flex items-center gap-2">
+              <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[10.5px] font-bold text-slate-500 shadow-sm">{chipDate(g.cle)}</span>
+              <div className="h-px flex-1 bg-gradient-to-r from-slate-200 to-transparent" />
             </div>
-            {onMaj && (
-              <button
-                onClick={() => {
-                  const brut = ev.dateISO || "";
-                  const p = brut.split("/");
-                  const iso = /^\d{4}-\d{2}-\d{2}$/.test(brut) ? brut : (p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : isoParis());
-                  setEdition({ i, texte: ev.texte, dateISO: iso });
-                }}
-                title="Modifier cette activité"
-                className="shrink-0 self-center rounded-lg px-1.5 py-1 text-[12px] text-slate-300 opacity-0 transition-colors hover:bg-white hover:text-cyan-600 group-hover/act:opacity-100"
-              >✏️</button>
-            )}
-            {onSupprimer && (
-              <button
-                onClick={() => { if (window.confirm(`Supprimer cette activité ?\n\n« ${(ev.texte || "").slice(0, 80)}${(ev.texte || "").length > 80 ? "…" : ""} »`)) onSupprimer(ev); }}
-                title="Supprimer cette activité"
-                className="shrink-0 self-center rounded-lg px-1.5 py-1 text-[12px] text-slate-300 opacity-0 transition-colors hover:bg-red-50 hover:text-red-500 group-hover/act:opacity-100"
-              >🗑️</button>
-            )}
+            {g.items.map(({ ev, i }) => {
+              const typeEff: TypeActivite = ev.type ?? "note";
+              const meta = META_ACT[typeEff];
+              const tacheFaite = !!ev.fait;
+              const iaOuverte = !iaFermee[i];
+              const ct = ev.contactId ? (contacts || []).find((x) => x.id === ev.contactId) : null;
+              const dd = ev.dealId ? (deals || []).find((x) => x.id === ev.dealId) : null;
+              const heureAff = ev.heure || (/^\d{1,2}:\d{2}$/.test(ev.date || "") ? ev.date : "");
+              const heureEchAff = ev.heureEche ? " · " + ev.heureEche : "";
+              return (
+                <div key={i} className="group/act relative flex items-start gap-3">
+                  {/* Pastille du type sur la ligne (fond teinté à ~9 %) */}
+                  <span className="relative z-10 flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-xl border text-[14px] shadow-sm"
+                    style={{ background: meta.couleur + "18", borderColor: meta.couleur + "44" }}
+                    title={meta.libelle}>{meta.icone}</span>
+                  {/* Carte */}
+                  <div className={"min-w-0 flex-1 rounded-2xl border p-3 shadow-sm transition-colors " + (tacheFaite ? "border-slate-100 bg-slate-50/60" : "border-slate-200 bg-white hover:border-slate-300")}>
+                    {/* Ligne 1 : type + statut + heure + auteur + actions au survol */}
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="rounded-full px-2 py-0.5 text-[9.5px] font-black uppercase tracking-wider"
+                        style={{ background: meta.couleur + "1c", color: meta.couleur }}>{meta.libelle}</span>
+                      {(ev.type === "tache" || ev.type === "reunion") && ((onMaj || onOuvrirTache) && (
+                        <button onClick={() => onOuvrirTache ? onOuvrirTache(ev) : (tacheFaite ? onMaj?.(ev, { fait: false, clotureLe: undefined }) : onMaj?.(ev, { fait: true, clotureLe: dateParis() }))}
+                          title={tacheFaite ? (ev.clotureLe ? "Clôturée le " + ev.clotureLe + " — cliquer pour rouvrir" : "Tâche clôturée — cliquer pour rouvrir") : "Marquer cette tâche comme réalisée"}
+                          className={"inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9.5px] font-black uppercase tracking-wider transition-colors " + (tacheFaite ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200" : "bg-violet-100 text-violet-700 hover:bg-violet-200")}>
+                          {tacheFaite ? "✓ Réalisée" : "○ À faire"}
+                        </button>
+                      ))}
+                      {heureAff && <span className="text-[10.5px] font-bold text-slate-400">{heureAff}</span>}
+                      {!!ev.auteur && (
+                        <span className="inline-flex items-center gap-1" title={ev.auteur}>
+                          <span className="flex h-[16px] w-[16px] items-center justify-center rounded-full bg-slate-200 text-[8px] font-black text-slate-600">{(nomAuteur(ev.auteur).split(" ").map((m) => m[0] || "").join("") || "·").slice(0, 2)}</span>
+                          <span className="text-[10.5px] font-semibold text-slate-500">{nomAuteur(ev.auteur)}</span>
+                        </span>
+                      )}
+                      {(onMaj || onSupprimer) && (
+                        <span className="ml-auto flex items-center gap-0.5 opacity-0 transition-opacity group-hover/act:opacity-100">
+                          {onMaj && (
+                            <button
+                              onClick={() => {
+                                const brut = ev.dateISO || "";
+                                const p = brut.split("/");
+                                const iso = /^\d{4}-\d{2}-\d{2}$/.test(brut) ? brut : (p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : isoParis());
+                                setEdition({ i, texte: ev.texte, dateISO: iso });
+                              }}
+                              title="Modifier cette activité"
+                              className="rounded-lg px-1.5 py-0.5 text-[11px] text-slate-400 transition-colors hover:bg-white hover:text-cyan-600"
+                            >✏️</button>
+                          )}
+                          {onSupprimer && (
+                            <button
+                              onClick={() => { if (window.confirm(`Supprimer cette activité ?\n\n« ${(ev.texte || "").slice(0, 80)}${(ev.texte || "").length > 80 ? "…" : ""} »`)) onSupprimer(ev); }}
+                              title="Supprimer cette activité"
+                              className="rounded-lg px-1.5 py-0.5 text-[11px] text-slate-400 transition-colors hover:bg-red-50 hover:text-red-500"
+                            >🗑️</button>
+                          )}
+                        </span>
+                      )}
+                    </div>
+                    {/* Ligne 2 : texte (édition en place via ✏️) */}
+                    {edition && edition.i === i && onMaj ? (
+                      <div className="mt-2 space-y-1.5">
+                        <textarea value={edition.texte} rows={3} onChange={(e2) => setEdition({ ...edition, texte: e2.target.value })}
+                          className="w-full rounded-lg border border-cyan-300 bg-white px-2 py-1.5 text-[12.5px] leading-relaxed text-slate-700 outline-none focus:border-cyan-500" />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <input type="date" value={edition.dateISO} onChange={(e2) => setEdition({ ...edition, dateISO: e2.target.value })}
+                            title="Date de réalisation de l'activité"
+                            className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11.5px] font-semibold text-slate-600" />
+                          <button
+                            disabled={!edition.texte.trim()}
+                            onClick={() => {
+                              const iso = edition.dateISO || isoParis();
+                              const p = iso.split("-");
+                              const fr = p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : iso;
+                              onMaj(ev, { texte: edition.texte.trim(), dateISO: iso, date: fr === dateParis() ? "auj." : fr });
+                              setEdition(null);
+                            }}
+                            className="rounded-lg bg-emerald-100 px-2 py-0.5 text-[11px] font-black text-emerald-700 hover:bg-emerald-200 disabled:opacity-40">✓ Enregistrer</button>
+                          <button onClick={() => setEdition(null)}
+                            className="rounded-lg border border-slate-200 px-2 py-0.5 text-[11px] font-bold text-slate-500 hover:bg-slate-50">Annuler</button>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className={"mt-1.5 whitespace-pre-wrap text-[12.5px] leading-relaxed " + (tacheFaite ? "text-slate-400 line-through" : "text-slate-700")}>{ev.texte}</p>
+                    )}
+                    {/* Échéance des tâches & réunions planifiées */}
+                    {ev.echeance && (ev.type === "tache" || ev.type === "reunion") && (
+                      <div className="mt-2">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-bold text-slate-500">📌 échéance {ev.echeance}{heureEchAff}</span>
+                      </div>
+                    )}
+                    {/* Panneau IA des appels Ringover : repliable */}
+                    {(ev.type === "appel" && !!(ev.resumeIA || ev.transcription || ev.sentiment)) && (
+                      <div className="mt-2 overflow-hidden rounded-xl border border-emerald-100 bg-gradient-to-br from-emerald-50/80 to-cyan-50/50">
+                        <button onClick={() => setIaFermee((f) => ({ ...f, [i]: !f[i] }))} className="flex w-full items-center flex-wrap gap-1.5 px-2.5 py-1.5 text-left">
+                          <span className="text-[10.5px] font-black text-emerald-700">✨ Analyse IA de l'appel</span>
+                          {!!ev.sentiment && (
+                            <span className={"rounded-full px-1.5 py-0.5 text-[9.5px] font-bold " + (ev.sentiment === "positif" ? "bg-emerald-100 text-emerald-700" : ev.sentiment === "négatif" ? "bg-rose-100 text-rose-700" : "bg-slate-200 text-slate-600")}>{ev.sentiment}</span>
+                          )}
+                          {!!ev.scoreIA && <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-700">{ev.scoreIA}/5</span>}
+                          <span className="ml-auto text-[9.5px] font-bold text-emerald-600">{iaOuverte ? "▲" : "▼"}</span>
+                        </button>
+                        {iaOuverte && (
+                          <div className="border-t border-emerald-100 px-2.5 py-2">
+                            {(regenResume.i === i && !!regenResume.erreur) && (
+                              <div className="mb-1 text-[10.5px] font-semibold text-rose-600">{"⚠️ " + regenResume.erreur}</div>
+                            )}
+                            {!!ev.resumeIA && <p className="text-[12px] leading-relaxed text-slate-700">{ev.resumeIA}</p>}
+                            {!!ev.sujets && <p className="mt-1.5 text-[10.5px] text-slate-500"><span className="font-bold">Sujets :</span> {ev.sujets}</p>}
+                            {!!ev.scorecard && (
+                              <div className="mt-1.5 rounded-lg bg-white/80 px-2 py-1.5">
+                                <div className="mb-1 text-[9.5px] font-bold uppercase tracking-wider text-cyan-800">📋 Scorecard Plan de vente U'mob (0 à 2 par critère)</div>
+                                <div className="space-y-0.5">
+                                  {CRITERES_SCORECARD.map(([k, l]) => {
+                                    const c = ev.scorecard?.[k];
+                                    const n = typeof c?.note === "number" ? c.note : 0;
+                                    return (
+                                      <div key={k} className="flex items-start gap-1.5 text-[10.5px]">
+                                        <span className={"shrink-0 rounded px-1 py-0.5 font-bold " + (n === 2 ? "bg-emerald-100 text-emerald-700" : n === 1 ? "bg-amber-100 text-amber-700" : "bg-rose-100 text-rose-700")}>{n}/2</span>
+                                        <span className="text-slate-600">{l}{c && c.j ? <span className="text-slate-400"> — {c.j}</span> : null}</span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+                            {!!ev.transcription && (
+                              <details className="mt-1">
+                                <summary className="cursor-pointer text-[11px] font-semibold text-cyan-600">📄 Transcription de l'appel</summary>
+                                <div className="mt-1 whitespace-pre-wrap text-[11.5px] leading-relaxed text-slate-600">{ev.transcription}</div>
+                              </details>
+                            )}
+                            {!!ev.urlEnregistrement && (
+                              <a href={ev.urlEnregistrement} target="_blank" rel="noreferrer" className="mt-1 inline-block text-[11px] font-semibold text-cyan-600 hover:underline">▶️ Écouter l'enregistrement</a>
+                            )}
+                            {!!ev.transcription && onMaj && (
+                              <button onClick={() => regenererResumeIA(ev, i)} disabled={regenResume.enCours}
+                                title="Relance l'analyse IA sur la transcription (résumé, sentiment, score, sujets)"
+                                className="mt-1.5 rounded-full bg-cyan-100 px-2 py-0.5 text-[10px] font-bold text-cyan-700 hover:bg-cyan-200 disabled:opacity-50">
+                                {(regenResume.enCours && regenResume.i === i) ? "⏳ Analyse…" : "✨↻ Régénérer"}
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {/* Liens contact / deal en chips */}
+                    {(ct || dd || ev.deal) && (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {ct && (
+                          <a href={hrefFiche("contact", ct.id)} onClick={clicLien(() => onOuvre({ type: "contact", id: ct.id }))}
+                            className="inline-flex items-center gap-1 rounded-full border border-cyan-200 bg-cyan-50 px-2 py-0.5 text-[10px] font-bold text-cyan-700 hover:border-cyan-300">👤 {ct.prenom} {ct.nom}</a>
+                        )}
+                        {(dd || ev.deal) && (
+                          <a href={hrefFiche("deal", (dd || ev.deal!).id)} onClick={clicLien(() => onOuvre({ type: "deal", id: (dd || ev.deal!).id }))}
+                            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-600 hover:border-slate-300">💼 {(dd || ev.deal!).nom}</a>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
-        );
-      })}
+        ))}
+      </div>
     </div>
   );
 }
