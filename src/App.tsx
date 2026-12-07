@@ -7510,7 +7510,8 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
                 const fiches = fichesParCode.get((r.code || "").toUpperCase()) || (sn.length >= 9 ? (fichesParSiren.get(sn) || []) : []);
                 const fiche = fiches.length === 1 ? fiches[0] : null;
                 return (
-                  <tr key={r.dossier + r.code} className="border-t border-slate-100 hover:bg-slate-50/60">
+                  <React.Fragment key={r.dossier + r.code}>
+                  <tr className="border-t border-slate-100 hover:bg-slate-50/60">
                     <td className="px-3 py-1.5"><PrioBadgeRenouv r={r.renouv} /></td>
                     <td className="px-3 py-1.5 font-bold text-slate-700">
                       {fiche
@@ -7585,6 +7586,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
                       </td>
                     </tr>
                   )}
+                  </React.Fragment>
                 );
               })}
             </tbody>
