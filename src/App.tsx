@@ -165,6 +165,15 @@ const dateParis = (d: Date = new Date()): string => d.toLocaleDateString("fr-FR"
 const heureParis = (d: Date = new Date()): string => d.toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hour12: false });
 const dateHeureParis = (d: Date = new Date()): string => dateParis(d) + " à " + heureParis(d);
 const isoParis = (d: Date = new Date()): string => d.toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+// ── Cartes « relance renouvellement » : le retour consigné vit dans le texte
+//    de la tâche derrière le séparateur ‖ (« …‖retour »). Ce helper découpe
+//    proprement principal / retour pour l'affichage (partout : timeline,
+//    agenda puces + liste du jour + modale tâche). Sans ‖ → texte entier. ──
+const couperRetour = (texte?: string): { principal: string; retour: string } => {
+  const t = texte || "";
+  const i = t.indexOf("‖");
+  return i >= 0 ? { principal: t.slice(0, i), retour: t.slice(i + 1).trim() } : { principal: t, retour: "" };
+};
 // ── Sheet « Infos Service Client » (Google Sheet partagé « lien », lu EN DIRECT
 // par le navigateur au moment de la création via l’export CSV public — même mécanisme
 // que l’API gouv, aucune clé API). Une ligne = un CONTRAT ; on agrège par code
@@ -3882,7 +3891,7 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
                 const t = tachePanel;
                 return (
                   <ModaleTache key={t.id || (t.texte + (t.echeance || ""))}
-                    kind={t.type === "reunion" ? "reunion" : "tache"} titre={t.texte}
+                    kind={t.type === "reunion" ? "reunion" : "tache"} titre={couperRetour(t.texte).principal} retour={couperRetour(t.texte).retour}
                     contexte={e.nomCommercial || e.nom}
                     dateFr={t.echeance || dateParis()} heure={t.heureEche || t.heure} fait={!!t.fait}
                     lien={{ type: "entreprise", id: e.id }}
@@ -4566,8 +4575,8 @@ function Dictee({ valeur, onTexte }: { valeur: string; onTexte: (t: string) => v
 // timeline d'une fiche entreprise — modifier, clôturer, rouvrir, ouvrir la
 // fiche, clôturer & créer la tâche suivante. Montée conditionnellement :
 // ses champs repartent des props à chaque ouverture. ──
-function ModaleTache({ kind, titre, contexte, dateFr, heure, fait, lien, onOuvre, onFermer, onModifier, onCloturer, onRouvrir, onCloturerEtSuivante }: {
-  kind: "tache" | "reunion"; titre: string; contexte: string; dateFr: string; heure?: string; fait: boolean;
+function ModaleTache({ kind, titre, retour, contexte, dateFr, heure, fait, lien, onOuvre, onFermer, onModifier, onCloturer, onRouvrir, onCloturerEtSuivante }: {
+  kind: "tache" | "reunion"; titre: string; retour?: string; contexte: string; dateFr: string; heure?: string; fait: boolean;
   lien: Cible; onOuvre: (c: Cible) => void; onFermer: () => void;
   onModifier: (titre: string, echeance: string, heure?: string) => void;
   onCloturer: () => void; onRouvrir: () => void;
@@ -4596,6 +4605,15 @@ function ModaleTache({ kind, titre, contexte, dateFr, heure, fait, lien, onOuvre
         </div>
         <div className="mb-4 text-[11.5px] text-slate-400">{contexte} · échéance {dateFr}{heure ? " · " + heure : ""}</div>
 
+        {/* Sous-bloc « Retour consigné » (cartes relance renouvellement) :
+            le titre reste éditable, le retour est préservé à la sauvegarde. */}
+        {!!retour && (
+          <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+            <p className="text-[9px] font-black uppercase tracking-wider text-slate-400">💬 Retour consigné au client</p>
+            <p className="mt-0.5 text-[12px] font-bold italic text-slate-600">« {retour} »</p>
+          </div>
+        )}
+
         {/* ── 1. Modifier ── */}
         <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">✏️ Modifier</div>
         <input value={modTitre} onChange={(e) => setModTitre(e.target.value)}
@@ -4616,7 +4634,7 @@ function ModaleTache({ kind, titre, contexte, dateFr, heure, fait, lien, onOuvre
             title="Heure (optionnelle)"
             className={CH_FORM} />
         </div>
-        <button onClick={() => onModifier(modTitre.trim(), modDate.trim(), modHeure.trim() || undefined)} disabled={!modTitre.trim() || !modDate}
+        <button onClick={() => onModifier(modTitre.trim() + (retour ? "‖" + retour : ""), modDate.trim(), modHeure.trim() || undefined)} disabled={!modTitre.trim() || !modDate}
           className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 py-2 text-[12px] font-black text-slate-600 hover:bg-slate-100 disabled:opacity-40">
           💾 Enregistrer la modification
         </button>
@@ -4762,7 +4780,7 @@ function VueAgenda({ etat, onOuvre, onAjouter, onMajActivite, monEmail }: { etat
   // activités (portées par les entreprises, liens contact/deal résolus) +
   // prochaines actions des deals. Index par
   // date « j/m/a » → un seul calcul par changement de `etat` (perf).
-  type EvenementAgenda = { date: { j: number; m: number; a: number }; kind: "tache" | "reunion" | "deal"; titre: string; contexte: string; lien: Cible; entId: string; act?: Activite; fait?: boolean; heure?: string };
+  type EvenementAgenda = { date: { j: number; m: number; a: number }; kind: "tache" | "reunion" | "deal"; titre: string; retour?: string; contexte: string; lien: Cible; entId: string; act?: Activite; fait?: boolean; heure?: string };
   const parJour = useMemo(() => {
     const evts: EvenementAgenda[] = [];
     const nomEntreprise = new Map(etat.entreprises.map((e) => [e.id, e.nom]));
@@ -4776,7 +4794,7 @@ function VueAgenda({ etat, onOuvre, onAjouter, onMajActivite, monEmail }: { etat
       if (d && (ac.type === "tache" || ac.type === "reunion")) {
         const ct = ac.contactId ? nomContact.get(ac.contactId) : null;
         evts.push({
-          date: d, kind: ac.type, titre: ac.texte.includes("‖") ? ac.texte.split("‖")[0] + " — Retour : « " + (ac.texte.split("‖")[1] || "").trim() + " »" : ac.texte,
+          date: d, kind: ac.type, titre: couperRetour(ac.texte).principal, retour: couperRetour(ac.texte).retour || undefined,
           contexte: e.nom + (ct ? " · " + ct : ""),
           lien: ac.dealId ? ({ type: "deal", id: ac.dealId, preset: "" } as Cible)
             : ac.contactId ? ({ type: "contact", id: ac.contactId } as Cible)
@@ -4820,6 +4838,7 @@ function VueAgenda({ etat, onOuvre, onAjouter, onMajActivite, monEmail }: { etat
       <span className="min-w-0 flex-1">
         <span className={"block truncate leading-tight" + (ev.fait ? " line-through opacity-70" : "")}>{ev.titre}</span>
         <span className="block truncate text-[7.5px] font-semibold leading-tight text-slate-400">{ev.contexte}</span>
+        {ev.retour && <span className="block truncate text-[7.5px] font-semibold italic leading-tight text-slate-500">💬 {ev.retour}</span>}
       </span>
     </button>
   );
@@ -5009,6 +5028,9 @@ function VueAgenda({ etat, onOuvre, onAjouter, onMajActivite, monEmail }: { etat
                 <span className="truncate text-[11.5px] font-bold" style={{ color: ev.fait ? "#059669" : COULEUR_KIND[ev.kind] }}>{ev.contexte}</span>
               </div>
               <div className={"text-[12px] leading-snug " + (ev.fait ? "text-slate-400 line-through" : "text-slate-700")}>{ev.titre}</div>
+              {ev.retour && (
+                <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] italic text-slate-600">💬 Retour consigné : « {ev.retour} »</div>
+              )}
               {ev.act && <div className="mt-0.5 text-[10px] font-bold text-slate-300">cliquer pour modifier · clôturer · créer la suivante</div>}
             </button>
           ))}
@@ -5028,7 +5050,7 @@ function VueAgenda({ etat, onOuvre, onAjouter, onMajActivite, monEmail }: { etat
         {tacheOuverte && tacheOuverte.act && (() => {
           const ev = tacheOuverte;
           return (
-            <ModaleTache kind={ev.kind} titre={ev.titre} contexte={ev.contexte}
+            <ModaleTache kind={ev.kind} titre={ev.titre} retour={ev.retour} contexte={ev.contexte}
               dateFr={ev.date.j + "/" + (ev.date.m + 1) + "/" + ev.date.a}
               heure={ev.heure} fait={!!ev.fait} lien={ev.lien}
               onOuvre={onOuvre} onFermer={() => setTacheOuverte(null)}

@@ -1,5 +1,13 @@
 import React, { useMemo, useState } from "react";
 
+// Cartes « relance renouvellement » : le retour consigné vit dans le texte
+// de la tâche derrière le séparateur ‖ (« …‖retour »).
+const couperRetour = (texte?: string): { principal: string; retour: string } => {
+  const t = texte || "";
+  const i = t.indexOf("‖");
+  return i >= 0 ? { principal: t.slice(0, i), retour: t.slice(i + 1).trim() } : { principal: t, retour: "" };
+};
+
 /* ══════════════════════════════════════════════════════════════════════════
    CONSOLE MANAGER — POSTE DE COMMANDEMENT (façon Modjo manager view).
    Vue réservée à Corentin (onglet visible uniquement pour
@@ -515,7 +523,8 @@ function Brief({ d, etat, ajustements, onEcouter }: { d: ReturnType<typeof const
           <div className="font-semibold text-slate-800 mb-2 text-sm">✅ À faire aujourd'hui</div>
           {duJour.map(({ entreprise, a }, i) => (
             <div key={i} className="text-xs text-slate-600 py-1 border-t border-slate-100 first:border-0">
-              <b>{entreprise.nomCommercial || entreprise.nom}</b> — {a.texte} <span className="text-slate-400">(échéance {a.echeance})</span>
+              <b>{entreprise.nomCommercial || entreprise.nom}</b> — {couperRetour(a.texte).principal} <span className="text-slate-400">(échéance {a.echeance})</span>
+              {couperRetour(a.texte).retour && <div className="italic text-slate-500">💬 Retour consigné : « {couperRetour(a.texte).retour} »</div>}
             </div>
           ))}
         </Card>
@@ -600,7 +609,8 @@ function Equipe({ d, etat, ajustements, onVoir, onOuvreFiche }: { d: ReturnType<
                   )) : <div className="text-[10px] text-slate-400">Aucun appel de suivi pour l'instant.</div>)}
                   {detail.s === "taches" && (mesTaches.length ? mesTaches.map(({ entreprise, a }) => (
                     <div key={entreprise.id + (a.texte || "") + (a.echeance || "")} className="rounded-lg bg-white px-2 py-1.5 text-[10.5px] shadow-sm">
-                      <span className="font-bold text-slate-700">✅ {(a.texte || "Tâche").slice(0, 70)}</span> <span className="font-normal text-slate-400">{entreprise.nomCommercial || entreprise.nom} · échéance {a.echeance || "—"}</span>
+                      <span className="font-bold text-slate-700">✅ {couperRetour(a.texte || "Tâche").principal.slice(0, 70)}</span> <span className="font-normal text-slate-400">{entreprise.nomCommercial || entreprise.nom} · échéance {a.echeance || "—"}</span>
+                      {couperRetour(a.texte).retour && <div className="italic text-slate-500">💬 « {couperRetour(a.texte).retour} »</div>}
                     </div>
                   )) : <div className="text-[10px] text-slate-400">Aucune tâche pour l'instant.</div>)}
                   {detail.s === "contacts" && (mesContacts.length ? mesContacts.slice(0, 50).map((c) => {
