@@ -7109,7 +7109,7 @@ export default function App() {
             {vue === "pipeline" && <VuePipeline etat={etat} recherche={recherche} onOuvre={ouvrir} onMove={deplacer} />}
             {vue === "agenda" && <VueAgenda etat={etat} onOuvre={ouvrir} onAjouter={ajouterActivite} onMajActivite={majActivite} monEmail={monEmail} />}
             {vue === "arrivees" && <VueArrivees arrivees={arrivees} etat={etat} onValider={validerArrivee} onIgnorer={ignorerArrivee} onActualiser={actualiserArrivees} majLe={majArrivees} />}
-            {vue === "renouvellements" && <VueRenouvellements etat={etat} onOuvreFiche={ouvrirFiche} onResync={() => syncDepuisSheet(etat)} majEtat={() => etat.entreprises.length} />}
+            {vue === "renouvellements" && <VueRenouvellements etat={etat} onOuvreFiche={ouvrirFiche} onAjouter={ajouterActivite} onResync={() => syncDepuisSheet(etat)} majEtat={() => etat.entreprises.length} />}
             {vue === "import" && <VueImportQuarantaine etat={etat} onImporter={importerQuarantaine} />}
             {vue === "devis" && <DevisModule key={devisKey} brouillon={etat.devis ?? null} onBrouillon={(d) => setEtat((e) => ({ ...e, devis: d }))} entreprisesNom={etat.entreprises.map((x) => x.nomCommercial || x.nom)}
               comptesCRM={etat.entreprises.map((x) => ({ affiche: x.nomCommercial || x.nom, nom: x.nom, tel: x.tel, entId: x.id }))}
@@ -7250,7 +7250,7 @@ function VueArrivees({ arrivees, etat, onValider, onIgnorer, onActualiser, majLe
    aucune création de fiche. Le lien vers une fiche client n'apparaît que si
    le CODE CLIENT EBP du dossier correspond au « Code Sheet: … » des notes
    d'UNE fiche existante — jamais de rattachement par nom. */
-function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: Etat; onOuvreFiche: (fiche: FicheRef) => void; onResync: () => Promise<{ crees: number; modifies: number; inchanges: number }>; majEtat: () => number }) {
+function VueRenouvellements({ etat, onOuvreFiche, onAjouter, onResync, majEtat }: { etat: Etat; onOuvreFiche: (fiche: FicheRef) => void; onAjouter: (id: string, activite: Activite) => void; onResync: () => Promise<{ crees: number; modifies: number; inchanges: number }>; majEtat: () => number }) {
   const [rows, setRows] = useState<LigneRenouv[] | null>(null);
   const [erreur, setErreur] = useState("");
   const [prioF, setPrioF] = useState("all");
@@ -7319,6 +7319,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
   //     /api/renouv-update (Apps Script du Sheet, cf. api/renouv-update.ts). ──
   const [edite, setEdite] = useState<string | null>(null);
   const [envois, setEnvois] = useState<Record<string, "ok" | "ko" | "encours">>({});
+  const [relances, setRelances] = useState<Record<string, "ok">>({});
   const [draft, setDraft] = useState<{ commercial: string; statutRetour: string; retour: string; dateSignature: string; signeApres: string; dateRelance: string } | null>(null);
   const frVersIso = (fr?: string) => { const m = (fr || "").match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3] + "-" + m[2] + "-" + m[1] : ""; };
   const isoVersFr = (iso?: string) => { const m = (iso || "").match(/(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + "/" + m[2] + "/" + m[1] : ""; };
@@ -7339,6 +7340,14 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
       setEnvois((e) => ({ ...e, [cle]: "ok" }));
     } catch { setEnvois((e) => ({ ...e, [cle]: "ko" })); }
     setEdite(null); setDraft(null);
+  };
+  const creerRelance = (r: LigneRenouv) => {
+    if (!draft?.dateRelance) { window.alert("Choisis d'abord une date de relance."); return; }
+    const f = ficheDe(r);
+    if (!f) { window.alert("Client non rattaché : ce dossier n'est lié à aucune fiche CRM (code EBP introuvable), impossible d'y créer la relance."); return; }
+    const fr = isoVersFr(draft.dateRelance);
+    onAjouter(f.id, { date: "auj.", dateISO: dateParis(), heure: heureParis(), texte: "🔔 Relance renouvellement — " + (f.nomCommercial || f.nom) + " (dossier " + r.dossier + ")", type: "tache", echeance: fr });
+    setRelances((s) => ({ ...s, [r.dossier]: "ok" }));
   };
   const eur = (n?: number) => (n === undefined || n === null || Number.isNaN(n) ? "—" : Math.round(n).toLocaleString("fr-FR") + " €");
   const ficheDe = (r: LigneRenouv): Entreprise | null => {
@@ -7579,6 +7588,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
                           <datalist id="comm-suggest"><option value="Corentin" /><option value="Nicolas" /></datalist>
                           <div className="flex items-center gap-1.5">
                             <button onClick={() => enregistrerSuivi(r)} className="rounded-xl px-3 py-1.5 text-[11px] font-black text-white shadow-sm" style={{ background: "linear-gradient(135deg,#57c26b,#4f9ee8)" }}>💾 Enregistrer</button>
+                            <button onClick={() => creerRelance(r)} disabled={!draft?.dateRelance} title="Crée une tâche « Relance renouvellement » dans le CRM (agenda + console équipe), à la date de relance choisie — la date part aussi dans le Sheet via Enregistrer" className="rounded-xl border border-cyan-300 bg-cyan-50 px-2.5 py-1.5 text-[11px] font-black text-cyan-700 hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-40">🔔 Relance CRM{relances[r.dossier] === "ok" ? " ✓" : ""}</button>
                             <button onClick={() => { setEdite(null); setDraft(null); }} className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-black text-slate-500 hover:bg-slate-100">✕</button>
                           </div>
                         </div>
