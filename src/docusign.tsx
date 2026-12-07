@@ -5,7 +5,7 @@ import { useState } from "react";
 import type { DevisResume } from "./devis";
 
 const PF_LISTE = [
-  { id: "bdc",  nom: "Bon de commande",        pf: "b960ff62-6dc7-4ddf-a463-071f705a60c0", icone: "🧾", couleur: "cyan",    complet: true },
+  { id: "bdc",  nom: "Bon de commande",        pf: "1f8c58ca-2a66-4ee2-90ca-c15e4ebac8f1", icone: "🧾", couleur: "cyan",    complet: true },
   { id: "achat", nom: "Bon de commande Achat", pf: "71acf4c1-d427-48f4-9ab3-2a3c590fe049", icone: "📦", couleur: "amber",   complet: false },
   { id: "loc",  nom: "Contrat de location",    pf: "1945f4bc-ffd2-4790-b82b-afa38899d726", icone: "🛵", couleur: "emerald", complet: false },
 ];
