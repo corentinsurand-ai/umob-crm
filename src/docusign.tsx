@@ -7,7 +7,7 @@ import type { DevisResume } from "./devis";
 const PF_LISTE = [
   { id: "bdc",  nom: "Bon de commande",        pf: "b960ff62-6dc7-4ddf-a463-071f705a60c0", icone: "🧾", couleur: "cyan",    complet: true },
   { id: "achat", nom: "Bon de commande Achat", pf: "04f6ce1e-b527-4b9b-a1d3-340a2d773c19", icone: "📦", couleur: "amber",   complet: false },
-  { id: "loc",  nom: "Contrat de location",    pf: "71e124ca-d4b9-412a-bbd1-ce20eec368d1", icone: "🛵", couleur: "emerald", complet: false },
+  { id: "loc",  nom: "Contrat de location",    pf: "1945f4bc-ffd2-4790-b82b-afa38899d726", icone: "🛵", couleur: "emerald", complet: false },
 ];
 
 const PF_ROLES = { commercial: "Remplissage et signature du commercial UMOB", client: "Signature du client" };
