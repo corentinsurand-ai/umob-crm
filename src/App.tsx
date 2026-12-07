@@ -4776,7 +4776,7 @@ function VueAgenda({ etat, onOuvre, onAjouter, onMajActivite, monEmail }: { etat
       if (d && (ac.type === "tache" || ac.type === "reunion")) {
         const ct = ac.contactId ? nomContact.get(ac.contactId) : null;
         evts.push({
-          date: d, kind: ac.type, titre: ac.texte,
+          date: d, kind: ac.type, titre: ac.texte.includes("‖") ? ac.texte.split("‖")[0] + " — Retour : « " + (ac.texte.split("‖")[1] || "").trim() + " »" : ac.texte,
           contexte: e.nom + (ct ? " · " + ct : ""),
           lien: ac.dealId ? ({ type: "deal", id: ac.dealId, preset: "" } as Cible)
             : ac.contactId ? ({ type: "contact", id: ac.contactId } as Cible)
