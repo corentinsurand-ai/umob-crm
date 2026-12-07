@@ -3066,7 +3066,7 @@ const numSheetContrats = (s: string): number | undefined => {
 // Parse l'onglet Renouvellements : une entrée par n° de dossier (Locam ou
 // RTS). Le gviz ne renvoie PAS la ligne d'en-têtes : index FIXES vérifiés,
 // avec détection des en-têtes en secours si le format gviz change un jour.
-interface LigneRenouv { code: string; siren: string; dossier: string; fin: string; tel: string; contact: string; email: string; renouv: RenouvData }
+interface LigneRenouv { code: string; siren: string; dossier: string; fin: string; tel: string; contact: string; email: string; renouv: RenouvData; relocation?: boolean }
 // Positions des colonnes de l'onglet Renouvellements, dans l'ordre du Sheet.
 // Le gviz de cet onglet NE RENVOIE PAS la ligne d'en-têtes (la ligne 1 du
 // Sheet est une note fusionnée) : on utilise ces index FIXES, vérifiés sur le
@@ -3143,6 +3143,79 @@ const parserContratsBase = (lignes: string[][]): LigneRenouv[] => {
         echeancePayes: echPayes, capitalNet: numSheetContrats(g(l, cCap)),
         loyerFin: numSheetContrats(g(l, cW)), battSupp: numSheetContrats(g(l, cBatt)),
         tauxAnnuel: numSheetContrats(g(l, cTaux)),
+        debutIso: isoDepuisDate(g(l, cDebut)),
+        majLe: dateParis(),
+      },
+    });
+  }
+  return out;
+};
+
+/* ═══════════════ Sheet « Base contrats U'MOB » (onglet Relocations) ═══════════════
+   Contrats en RELOCATION (tacite reconduction) : pas de VR ni de priorité,
+   mais le même suivi commercial (Commercial, Statut du retour, Retour du
+   commercial, Date de relance). Fusionnés dans la vue 🔄 Renouvellements
+   avec un badge « RELOC » à la place de la priorité. Rattachement identique
+   au reste du CRM : code client EBP, à défaut SIREN, jamais par nom. */
+const URL_SHEET_RELOCATIONS_CSV = "https://docs.google.com/spreadsheets/d/1BqPp8wPdf_RieDr2vTLofJ1_TrbfMz0lHgkJ_xgwapU/gviz/tq?tqx=out:csv&sheet=Relocations&tq=select%20*";
+let cacheRelocations: { at: number; lignes: string[][] } | null = null;
+const lireRelocations = async (): Promise<string[][]> => {
+  if (cacheRelocations && Date.now() - cacheRelocations.at < 300000) return cacheRelocations.lignes;
+  const vues = new Set<string>();
+  const toutes: string[][] = [];
+  for (let off = 0; off < 5000;) {
+    const page = parserCSV(await fetchContratsCsv(URL_SHEET_RELOCATIONS_CSV + "%20offset%20" + off));
+    if (page.length === 0) break;
+    let nouvelles = 0;
+    for (const l of page) {
+      const cle = JSON.stringify(l);
+      if (!vues.has(cle)) { vues.add(cle); toutes.push(l); nouvelles++; }
+    }
+    if (nouvelles === 0) break;
+    off += page.length;
+  }
+  if (!toutes.length) throw new Error("Sheet Relocations vide");
+  cacheRelocations = { at: Date.now(), lignes: toutes };
+  return toutes;
+};
+// Parse l'onglet Relocations : contrairement à Renouvellements, le gviz
+// RENVOIE ici la ligne d'en-têtes (repérée par « N° dossier (financeur) »).
+// Colonnes réelles : État, Client, Code client EBP, N° dossier, Début,
+// Loyers payés, Durée de la période, Fin, Ville, Téléphone, Contact, Bien
+// financé, Loyer HT, Commercial, Statut du retour, Retour du commercial,
+// Date de relance, Statut client, Email, Département, SIREN, Loyer TTC…
+const parserRelocations = (lignes: string[][]): LigneRenouv[] => {
+  const normH = (s: string) => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\u00b0\s]/g, "").trim().toLowerCase();
+  const g = (l: string[], i: number) => (i >= 0 && i < l.length ? l[i].trim() : "");
+  const iEntetes = lignes.slice(0, 15).findIndex((l) => l.some((c) => normH(c) === "ndossier(financeur)"));
+  if (iEntetes < 0) return [];
+  const tete = lignes[iEntetes].map(normH);
+  const col = (n: string) => tete.findIndex((h) => h === normH(n));
+  const cEtatD = col("Etat du dossier"), cCode = col("Code client EBP"), cDossier = col("N° dossier (financeur)"),
+    cSiren = col("SIREN"), cBien = col("Bien finance"), cDebut = col("Debut du contrat (1er loyer)"),
+    cPayes = col("Loyers payes"), cDuree = col("Duree de la periode"), cFin = col("Fin du contrat"),
+    cTelR = col("Telephone"), cContactR = col("Contact"), cTTC = col("Loyer mensuel TTC"),
+    cComm = col("Commercial"), cRetour = col("Statut du retour"), cRetourT = col("Retour du commercial"), cRelance = col("Date de relance");
+  if (cDossier < 0 || cCode < 0) return [];
+  const out: LigneRenouv[] = [];
+  for (const l of lignes.slice(iEntetes + 1)) {
+    if (l.length < 10) continue; /* ligne trop courte : jamais d'attribution hasardeuse */
+    const dossier = g(l, cDossier);
+    // Même format strict que les renouvellements (« Locam 1644024 », « RTS 103 »).
+    if (!/^[A-Za-z]{2,5}\s*[:\-]?\s*\d{2,8}$/.test(dossier)) continue;
+    out.push({
+      code: g(l, cCode), siren: g(l, cSiren), dossier, fin: g(l, cFin),
+      tel: g(l, cTelR), contact: g(l, cContactR), email: g(l, col("E-mail")),
+      relocation: true,
+      renouv: {
+        bien: g(l, cBien) || undefined,
+        loyersPayes: numSheetContrats(g(l, cPayes)), duree: numSheetContrats(g(l, cDuree)),
+        loyerTTC: numSheetContrats(g(l, cTTC)),
+        etatDossier: g(l, cEtatD) || undefined,
+        retour: g(l, cRetour) || undefined,
+        commercial: g(l, cComm) || undefined,
+        retourTexte: g(l, cRetourT) || undefined,
+        dateRelance: (lireDateSheetContrats(g(l, cRelance)) ? g(l, cRelance).replace(/(\d{4})-(\d{2})-(\d{2}).*/, "$3/$2/$1") : undefined),
         debutIso: isoDepuisDate(g(l, cDebut)),
         majLe: dateParis(),
       },
@@ -7312,8 +7385,11 @@ function VueRenouvellements({ etat, onOuvreFiche, onAjouter, onResync, majEtat }
     (async () => {
       try {
         const l = await lireContratsBase();
+        // Relocations : chargées en parallèle ; si l'onglet est vide ou
+        // inaccessible, la vue reste fonctionnelle avec les seuls contrats.
+        const reloc = await lireRelocations().catch(() => [] as string[][]);
         if (annule) return;
-        setRows(parserContratsBase(l));
+        setRows([...parserContratsBase(l), ...parserRelocations(reloc)]);
         setMaj(new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }));
       } catch { if (!annule) setErreur("Sheet « Base contrats » inaccessible — vérifie le partage « Toute personne disposant du lien : Lecteur »."); }
     })();
@@ -7379,7 +7455,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onAjouter, onResync, majEtat }
     // MAJ locale immédiate (optimiste) — remplacée par la relecture au prochain chargement.
     setRows((rows) => rows ? rows.map((x) => x.dossier === cle ? { ...x, renouv: { ...x.renouv, ...patch } } : x) : rows);
     try {
-      const rep = await fetch("/api/renouv-update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dossier: cle, commercial: patch.commercial ?? "", statutRetour: patch.retour ?? "", retour: patch.retourTexte ?? "", dateSignature: draft.dateSignature ?? "", signeApres: patch.signeApres ?? "", dateRelance: draft.dateRelance ?? "" }) });
+      const rep = await fetch("/api/renouv-update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dossier: cle, feuille: r.relocation ? "Relocations" : "Renouvellements", commercial: patch.commercial ?? "", statutRetour: patch.retour ?? "", retour: patch.retourTexte ?? "", ...(r.relocation ? {} : { dateSignature: draft.dateSignature ?? "", signeApres: patch.signeApres ?? "" }), dateRelance: draft.dateRelance ?? "" }) });
       if (!rep.ok) throw new Error("HTTP " + rep.status);
       setEnvois((e) => ({ ...e, [cle]: "ok" }));
     } catch { setEnvois((e) => ({ ...e, [cle]: "ko" })); }
@@ -7406,7 +7482,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onAjouter, onResync, majEtat }
   // Valeur textuelle d'une cellule : c'est ce que compare le filtre de la colonne.
   const valeurCellule = (id: string, r: LigneRenouv): string => {
     switch (id) {
-      case "prio": return r.renouv.prio || "?";
+      case "prio": return r.relocation ? "RELOC" : (r.renouv.prio || "?");
       case "client": { const f = ficheDe(r); return f ? (f.nomCommercial || f.nom) : "client non rattaché"; }
       case "contact": return r.contact || "—";
       case "tel": return r.tel || "—";
@@ -7435,7 +7511,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onAjouter, onResync, majEtat }
     </div>
   );
   const parPrio: Record<string, number> = {};
-  for (const r of rows) { const p = r.renouv.prio || "?"; parPrio[p] = (parPrio[p] || 0) + 1; }
+  for (const r of rows) { const p = r.relocation ? "RELOC" : (r.renouv.prio || "?"); parPrio[p] = (parPrio[p] || 0) + 1; }
   const recherche = q.trim().toLowerCase();
   // Un dossier passe s'il est dans les valeurs cochées de CHAQUE colonne filtrée
   // (colonne sans filtre = tout passe ; tout décoché = rien ne passe, comme Excel).
@@ -7443,11 +7519,11 @@ function VueRenouvellements({ etat, onOuvreFiche, onAjouter, onResync, majEtat }
     (dossierF.length === 0 || dossierF.includes((r.dossier.match(/^[A-Za-z]+/) || [""])[0])) &&
     Object.entries(filtres).every(([id, sel]) => !sel || sel.includes(valeurCellule(id, r)));
   const liste = rows
-    .filter((r) => prioF === "all" || (r.renouv.prio || "?") === prioF)
+    .filter((r) => prioF === "all" || (prioF === "reloc" ? !!r.relocation : (r.renouv.prio || "?") === prioF))
     .filter((r) => !recherche || [r.code, r.dossier, r.fin || "", r.siren, r.contact || "", r.tel || "", r.renouv.bien || "", r.renouv.etatDossier || ""].join(" ").toLowerCase().includes(recherche))
     .filter(passeFiltres)
     .sort((a, b) => ((a.renouv.prio || "9") > (b.renouv.prio || "9") ? 1 : (a.renouv.prio || "9") < (b.renouv.prio || "9") ? -1 : (a.renouv.echeancePayes || 0) - (b.renouv.echeancePayes || 0)));
-  const chips: [string, string, number][] = [["all", "Tous", rows.length], ...Object.keys(LIBELLE_PRIO_RENOUV).map((p): [string, string, number] => [p, LIBELLE_PRIO_RENOUV[p], parPrio[p] || 0])];
+  const chips: [string, string, number][] = [["all", "Tous", rows.length], ["reloc", "Relocations", parPrio["RELOC"] || 0], ...Object.keys(LIBELLE_PRIO_RENOUV).map((p): [string, string, number] => [p, LIBELLE_PRIO_RENOUV[p], parPrio[p] || 0])];
   const sommets = liste.filter((r) => r.renouv.vr !== undefined).reduce((s, r) => s + (r.renouv.vr || 0), 0);
   // Toutes les valeurs distinctes d'une colonne (triées), pour son dropdown.
   const valeursUniques = (id: string): string[] => {
@@ -7513,7 +7589,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onAjouter, onResync, majEtat }
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="text-[16px] font-black text-slate-800">🔄 Renouvellements</div>
-          <div className="text-[11.5px] text-slate-400">{rows.length} dossiers en cours (Sheet « Base contrats », Locam + RTS) — lecture seule, rafraîchie à chaque ouverture{maj && " · ⏱ " + maj}.</div>
+          <div className="text-[11.5px] text-slate-400">{rows.length} dossiers en cours (Sheet « Base contrats », Locam + RTS, contrats + relocations) — lecture seule, rafraîchie à chaque ouverture{maj && " · ⏱ " + maj}.</div>
         </div>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔍 Client, code EBP, dossier, bien…"
           className="w-64 rounded-xl border border-slate-200 px-3 py-1.5 text-[12px] outline-none focus:border-cyan-500" />
@@ -7569,7 +7645,9 @@ function VueRenouvellements({ etat, onOuvreFiche, onAjouter, onResync, majEtat }
                 return (
                   <React.Fragment key={r.dossier + r.code}>
                   <tr className="border-t border-slate-100 hover:bg-slate-50/60">
-                    <td className="px-3 py-1.5"><PrioBadgeRenouv r={r.renouv} /></td>
+                    <td className="px-3 py-1.5">{r.relocation
+                      ? <span className="rounded-md bg-violet-100 px-1.5 py-0.5 text-[9.5px] font-black whitespace-nowrap shrink-0 ring-1 ring-inset ring-violet-200/60" title="Contrat en relocation (tacite reconduction) : pas de VR ni priorité — à renouveler à la fin de la période">RELOC</span>
+                      : <PrioBadgeRenouv r={r.renouv} />}</td>
                     <td className="px-3 py-1.5 font-bold text-slate-700">
                       {fiche
                         ? <a className="text-left text-cyan-700 hover:underline" title="Ouvrir la fiche (rattachement par code client EBP) · clic droit : nouvel onglet" href={hrefFiche("entreprise", fiche.id)} onClick={clicLien(() => onOuvreFiche({ type: "entreprise", id: fiche.id }))}>{fiche.nomCommercial || fiche.nom} <span className="font-mono text-[9.5px] text-slate-400">↗</span></a>
@@ -7621,6 +7699,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onAjouter, onResync, majEtat }
                             <span className="block text-[9px] font-black uppercase tracking-wider text-slate-400">Retour du commercial</span>
                             <input value={draft.retour} onChange={(e) => setDraft({ ...draft, retour: e.target.value })} placeholder="Ce qui s'est dit à l'appel…" className="mt-0.5 w-full rounded-lg border border-slate-200 px-2 py-1 text-[11px] outline-none focus:border-cyan-500" />
                           </label>
+                          {!r.relocation && (<>
                           <label className="block">
                             <span className="block text-[9px] font-black uppercase tracking-wider text-slate-400">Date de signature</span>
                             <input type="date" value={draft.dateSignature} onChange={(e) => setDraft({ ...draft, dateSignature: e.target.value })} className="mt-0.5 rounded-lg border border-slate-200 px-2 py-1 text-[11px] outline-none focus:border-cyan-500" />
@@ -7629,6 +7708,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onAjouter, onResync, majEtat }
                             <span className="block text-[9px] font-black uppercase tracking-wider text-slate-400">Signé après le loyer n°</span>
                             <input type="number" value={draft.signeApres} onChange={(e) => setDraft({ ...draft, signeApres: e.target.value })} className="mt-0.5 w-20 rounded-lg border border-slate-200 px-2 py-1 text-[11px] outline-none focus:border-cyan-500" />
                           </label>
+                          </>)}
                           <label className="block">
                             <span className="block text-[9px] font-black uppercase tracking-wider text-slate-400">Date de relance</span>
                             <input type="date" value={draft.dateRelance} onChange={(e) => setDraft({ ...draft, dateRelance: e.target.value })} className="mt-0.5 rounded-lg border border-slate-200 px-2 py-1 text-[11px] outline-none focus:border-cyan-500" />
