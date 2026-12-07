@@ -7557,7 +7557,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
                             <span className="block text-[9px] font-black uppercase tracking-wider text-slate-400">Statut du retour</span>
                             <select value={draft.statutRetour} onChange={(e) => setDraft({ ...draft, statutRetour: e.target.value })} className="mt-0.5 rounded-lg border border-slate-200 px-2 py-1 text-[11px] outline-none focus:border-cyan-500">
                               <option value="">—</option>
-                              {["À appeler", "Renouvellement signé", "Pas intéressé"].map((st) => <option key={st} value={st}>{st}</option>)}
+                              {["À appeler", "Message laissé", "À rappeler", "RDV pris", "Devis / proposition envoyé", "Renouvellement signé", "Signé mais refusé", "Pas intéressé", "Injoignable", "À écarter"].map((st) => <option key={st} value={st}>{st}</option>)}
                             </select>
                           </label>
                           <label className="min-w-[240px] flex-1">
