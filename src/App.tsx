@@ -7352,10 +7352,13 @@ function VueRenouvellements({ etat, onOuvreFiche, onAjouter, onResync, majEtat }
     const f = ficheDe(r);
     if (!f) { window.alert("Client non rattaché : ce dossier n'est lié à aucune fiche CRM (code EBP introuvable), impossible d'y créer la relance."); return; }
     const fr = isoVersFr(draft.dateRelance);
-    // UNE SEULE activité : la tâche de relance, qui embarque le retour commercial
-    // saisi (consigné dans le texte, avec la date du jour + heure de saisie).
+    // Modèle « Consigner » : 1) une ligne « ce qui a été fait » (le retour
+    // commercial, horodatée), 2) la tâche de relance qui s'y réfère → les deux
+    // se suivent dans la timeline et se lisent comme une seule action.
+    const base = { date: "auj.", dateISO: dateParis(), heure: heureParis() };
     const retourTxt = (draft.retour || "").trim();
-    onAjouter(f.id, { date: "auj.", dateISO: dateParis(), heure: heureParis(), texte: "🔔 Relance renouvellement — " + (f.nomCommercial || f.nom) + " (dossier " + r.dossier + ")" + (retourTxt ? " — Retour : « " + retourTxt + " »" : ""), type: "tache", echeance: fr, dossierRenouv: r.dossier });
+    if (retourTxt) onAjouter(f.id, { ...base, texte: "📞 Retour commercial — " + retourTxt, type: "appel" });
+    onAjouter(f.id, { ...base, texte: "🔔 Relance renouvellement — " + (f.nomCommercial || f.nom) + " (dossier " + r.dossier + ")" + (retourTxt ? " — à faire suite au retour consigné" : ""), type: "tache", echeance: fr, dossierRenouv: r.dossier });
     setRelances((s) => ({ ...s, [r.dossier]: "ok" }));
   };
   const eur = (n?: number) => (n === undefined || n === null || Number.isNaN(n) ? "—" : Math.round(n).toLocaleString("fr-FR") + " €");
