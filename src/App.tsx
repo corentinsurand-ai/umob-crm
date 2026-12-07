@@ -454,7 +454,7 @@ type TypeActivite = "note" | "email" | "appel" | "tache" | "reunion" | "etape" |
 // compatibilité des anciennes activités.
 // `contactId`/`dealId` (optionnels) : liens de l'activité vers un contact et/ou
 // un deal de SON entreprise. Les activités ne vivent QUE sur les entreprises.
-interface Activite { date: string; texte: string; type?: TypeActivite; echeance?: string; dateISO?: string; heure?: string; heureEche?: string; contactId?: string; dealId?: string; fait?: boolean; clotureLe?: string; /* Champs enrichis par le webhook Ringover (api/ringover.ts) : analyse IA de l appel — jamais d invention, vides si la source est muette. */ appelId?: string; numeroAppel?: string; directionAppel?: string; dureeAppel?: string; resumeIA?: string; sentiment?: string; sujets?: string; scoreIA?: number; transcription?: string; urlEnregistrement?: string; scorecard?: { [k: string]: { note: number; j: string } }; auteur?: string }
+interface Activite { date: string; texte: string; type?: TypeActivite; echeance?: string; dateISO?: string; heure?: string; heureEche?: string; contactId?: string; dealId?: string; fait?: boolean; clotureLe?: string; dossierRenouv?: string; /* Champs enrichis par le webhook Ringover (api/ringover.ts) : analyse IA de l appel — jamais d invention, vides si la source est muette. */ appelId?: string; numeroAppel?: string; directionAppel?: string; dureeAppel?: string; resumeIA?: string; sentiment?: string; sujets?: string; scoreIA?: number; transcription?: string; urlEnregistrement?: string; scorecard?: { [k: string]: { note: number; j: string } }; auteur?: string }
 
 // Source de vérité unique pour l'affichage de chaque type dans la timeline :
 // icône, libellé et couleur (utilisés par la timeline ET le composer, donc cohérents partout).
@@ -6367,6 +6367,9 @@ export default function App() {
   // filtrage par référence retire exactement la bonne ligne — fiable même si
   // deux activités ont un contenu identique (pas d'identifiant dédié).
   const supprimerActivite = (id: string, ev: Activite) => {
+    // Une tâche « Relance renouvellement » supprimée → on efface la Date de
+    // relance du dossier dans le Sheet (mise à jour partielle).
+    if (ev.dossierRenouv) fetch("/api/renouv-update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dossier: ev.dossierRenouv, dateRelance: "" }) }).catch(() => {});
     setEtat((s) => ({ ...s, entreprises: s.entreprises.map((x) => (x.id === id ? { ...x, activites: x.activites.filter((a) => a !== ev) } : x)) }));
   };
 
@@ -6374,6 +6377,9 @@ export default function App() {
   // depuis l'agenda ou la timeline : remplacement par RÉFÉRENCE d'objet,
   // même mécanisme immuable que la suppression.
   const majActivite = (id: string, ev: Activite, patch: Partial<Activite>) => {
+    // Une tâche « Relance renouvellement » qu'on VALIDE (fait) → on efface la
+    // Date de relance du dossier dans le Sheet (mise à jour partielle).
+    if (ev.dossierRenouv && patch.fait && !ev.fait) fetch("/api/renouv-update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dossier: ev.dossierRenouv, dateRelance: "" }) }).catch(() => {});
     setEtat((s) => ({ ...s, entreprises: s.entreprises.map((x) => (x.id === id ? { ...x, activites: x.activites.map((a) => (a === ev ? { ...a, ...patch } : a)) } : x)) }));
   };
 
@@ -7346,7 +7352,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onAjouter, onResync, majEtat }
     const f = ficheDe(r);
     if (!f) { window.alert("Client non rattaché : ce dossier n'est lié à aucune fiche CRM (code EBP introuvable), impossible d'y créer la relance."); return; }
     const fr = isoVersFr(draft.dateRelance);
-    onAjouter(f.id, { date: "auj.", dateISO: dateParis(), heure: heureParis(), texte: "🔔 Relance renouvellement — " + (f.nomCommercial || f.nom) + " (dossier " + r.dossier + ")", type: "tache", echeance: fr });
+    onAjouter(f.id, { date: "auj.", dateISO: dateParis(), heure: heureParis(), texte: "🔔 Relance renouvellement — " + (f.nomCommercial || f.nom) + " (dossier " + r.dossier + ")", type: "tache", echeance: fr, dossierRenouv: r.dossier });
     setRelances((s) => ({ ...s, [r.dossier]: "ok" }));
   };
   const eur = (n?: number) => (n === undefined || n === null || Number.isNaN(n) ? "—" : Math.round(n).toLocaleString("fr-FR") + " €");
