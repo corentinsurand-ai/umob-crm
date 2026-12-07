@@ -2551,7 +2551,7 @@ function Chronologie({ events, onOuvre, contacts, deals, onSupprimer, onMaj, onO
                         const principal = sep >= 0 ? (ev.texte || "").slice(0, sep) : ev.texte;
                         const retour = sep >= 0 ? (ev.texte || "").slice(sep + 1).trim() : "";
                         return (<>
-                          <p className={"mt-2 whitespace-pre-wrap text-[13.5px] font-bold leading-[1.6] " + (tacheFaite ? "text-slate-400 line-through" : "text-slate-800")}>{principal}</p>
+                          <p className={"mt-2 whitespace-pre-wrap text-[13.5px] leading-[1.6] " + (tacheFaite ? "text-slate-400 line-through" : "text-slate-800")}>{principal}</p>
                           {/* Sous-bloc « Retour consigné » : le retour commercial vit DANS la carte de la tâche */}
                           {retour && (
                             <div className="mt-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
