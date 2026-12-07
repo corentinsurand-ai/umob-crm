@@ -2,7 +2,8 @@
 // Le CRM (vue 🔄 Renouvellements) POSTe ici le suivi d'un dossier :
 //   { dossier, commercial, statutRetour, retour, dateSignature, signeApres, dateRelance }
 // On transmet au script Apps Script installé DANS le Sheet « Base contrats U'MOB »
-// (onglet Renouvellements), qui retrouve la ligne par n° de dossier et écrit les
+// (onglets Renouvellements ET Relocations — champ « feuille » du payload,
+// "Renouvellements" par défaut), qui retrouve la ligne par n° de dossier et écrit les
 // 6 colonnes Commercial → Date de relance (V à AB).
 // Variables d'environnement Vercel :
 //   RENOUV_SCRIPT_URL = URL /exec du déploiement Apps Script
