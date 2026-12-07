@@ -66,6 +66,7 @@ interface RenouvData {
   loyerTTC?: number; loyerMat?: number; vr?: number; vrScooter?: number; empiler?: number;
   reprise?: number; fiabilite?: string; etatDossier?: string; prio?: string;
   retour?: string; signature?: string; dernierLoyer?: string;
+  commercial?: string; retourTexte?: string; signeApres?: string; dateRelance?: string;
   echeancePayes?: number; capitalNet?: number; loyerFin?: number;
   battSupp?: number; debutIso?: string; majLe?: string; tauxAnnuel?: number;
 }
@@ -3054,7 +3055,8 @@ const FIXES_RENOUV: Record<string, number> = {
   "Priorite": 0, "Etat du dossier": 1, "Code client EBP": 3, "N° dossier (financeur)": 4,
   "Debut du contrat (1er loyer)": 5, "Fin du contrat": 6, "Loyers payes": 7, "Duree du contrat": 8, "Bien finance": 12,
   "Dernier loyer paye le": 17, "Echeance payee souhaitee (a saisir)": 18, "VR dossier HT": 19,
-  "VR / scooter HT": 20, "A empiler du dossier HT": 21, "Statut du retour": 23, "Date de signature": 25,
+  "VR / scooter HT": 20, "A empiler du dossier HT": 21, "Commercial": 22, "Statut du retour": 23,
+  "Retour du commercial": 24, "Date de signature": 25, "Signé après le loyer n°": 26, "Date de relance": 27,
   "SIREN": 38, "Fiabilite de la VR": 42, "Loyer mensuel TTC": 45, "Scooters": 46,
   "Loyer financier HT (W)": 50, "Capital finance net (P)": 55, "Taux annuel (TEG)": 57, "Batt. supp.": 58,
   "Loyer matériel HT": 13,
@@ -3075,6 +3077,7 @@ const parserContratsBase = (lignes: string[][]): LigneRenouv[] => {
     cTTC = col("Loyer mensuel TTC"), cVR = col("VR dossier HT"), cVRS = col("VR / scooter HT"),
     cEmp = col("A empiler du dossier HT"), cFiab = col("Fiabilite de la VR"), cRetour = col("Statut du retour"),
     cSign = col("Date de signature"), cDer = col("Dernier loyer paye le"), cEch = col("Echeance payee souhaitee (a saisir)"),
+    cComm = col("Commercial"), cRetourT = col("Retour du commercial"), cSigneAp = col("Signé après le loyer n°"), cRelance = col("Date de relance"),
     cCap = col("Capital finance net (P)"), cW = col("Loyer financier HT (W)"), cBatt = col("Batt. supp."), cTaux = col("Taux annuel (TEG)"),
     cLoyerMat = col("Loyer matériel HT"),
     cDebut = col("Debut du contrat (1er loyer)"), cFin = col("Fin du contrat"), cTelR = col("Telephone"), cContactR = col("Contact"), cMailR = col("E-mail");
@@ -3111,6 +3114,10 @@ const parserContratsBase = (lignes: string[][]): LigneRenouv[] => {
         prio: (prioBrute.match(/^\d/) || [])[0] || undefined,
         retour: g(l, cRetour) || undefined,
         signature: (lireDateSheetContrats(g(l, cSign)) ? g(l, cSign).replace(/(\d{4})-(\d{2})-(\d{2}).*/, "$3/$2/$1") : undefined),
+        commercial: g(l, cComm) || undefined,
+        retourTexte: g(l, cRetourT) || undefined,
+        signeApres: g(l, cSigneAp) || undefined,
+        dateRelance: (lireDateSheetContrats(g(l, cRelance)) ? g(l, cRelance).replace(/(\d{4})-(\d{2})-(\d{2}).*/, "$3/$2/$1") : undefined),
         dernierLoyer: dDer ? g(l, cDer).replace(/(\d{4})-(\d{2})-(\d{2}).*/, "$3/$2/$1") : undefined,
         echeancePayes: echPayes, capitalNet: numSheetContrats(g(l, cCap)),
         loyerFin: numSheetContrats(g(l, cW)), battSupp: numSheetContrats(g(l, cBatt)),
@@ -7306,6 +7313,33 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
       setSyncMsg("❌ Resynchro échouée : " + String(err));
     } finally { setSyncOccupe(false); }
   };
+  // ── SUIVI COMMERCIAL ÉDITABLE : le ✎ déploie le formulaire (Commercial,
+  //     Statut du retour, Retour, Date signature, Signé après le loyer n°,
+  //     Date de relance) et « Enregistrer » écrit dans le Sheet via
+  //     /api/renouv-update (Apps Script du Sheet, cf. api/renouv-update.ts). ──
+  const [edite, setEdite] = useState<string | null>(null);
+  const [envois, setEnvois] = useState<Record<string, "ok" | "ko" | "encours">>({});
+  const [draft, setDraft] = useState<{ commercial: string; statutRetour: string; retour: string; dateSignature: string; signeApres: string; dateRelance: string } | null>(null);
+  const frVersIso = (fr?: string) => { const m = (fr || "").match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3] + "-" + m[2] + "-" + m[1] : ""; };
+  const isoVersFr = (iso?: string) => { const m = (iso || "").match(/(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + "/" + m[2] + "/" + m[1] : ""; };
+  const ouvrirEditeur = (r: LigneRenouv) => {
+    setEdite(edite === r.dossier ? null : r.dossier);
+    setDraft({ commercial: r.renouv.commercial || "", statutRetour: r.renouv.retour || "", retour: r.renouv.retourTexte || "", dateSignature: frVersIso(r.renouv.signature), signeApres: r.renouv.signeApres || "", dateRelance: frVersIso(r.renouv.dateRelance) });
+  };
+  const enregistrerSuivi = async (r: LigneRenouv) => {
+    if (!draft) return;
+    const patch: Partial<RenouvData> = { commercial: draft.commercial, retour: draft.statutRetour, retourTexte: draft.retour, signature: isoVersFr(draft.dateSignature), signeApres: draft.signeApres, dateRelance: isoVersFr(draft.dateRelance) };
+    const cle = r.dossier;
+    setEnvois((e) => ({ ...e, [cle]: "encours" }));
+    // MAJ locale immédiate (optimiste) — remplacée par la relecture au prochain chargement.
+    setRows((rows) => rows ? rows.map((x) => x.dossier === cle ? { ...x, renouv: { ...x.renouv, ...patch } } : x) : rows);
+    try {
+      const rep = await fetch("/api/renouv-update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dossier: cle, commercial: patch.commercial ?? "", statutRetour: patch.retour ?? "", retour: patch.retourTexte ?? "", dateSignature: draft.dateSignature ?? "", signeApres: patch.signeApres ?? "", dateRelance: draft.dateRelance ?? "" }) });
+      if (!rep.ok) throw new Error("HTTP " + rep.status);
+      setEnvois((e) => ({ ...e, [cle]: "ok" }));
+    } catch { setEnvois((e) => ({ ...e, [cle]: "ko" })); }
+    setEdite(null); setDraft(null);
+  };
   const eur = (n?: number) => (n === undefined || n === null || Number.isNaN(n) ? "—" : Math.round(n).toLocaleString("fr-FR") + " €");
   const ficheDe = (r: LigneRenouv): Entreprise | null => {
     const sn = (r.siren || "").replace(/\D/g, "");
@@ -7467,7 +7501,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
                 {thFiltre("prio", "Prio")}{thFiltre("client", "Client (code EBP)")}{thFiltre("contact", "Contact")}{thFiltre("tel", "Téléphone")}{thFiltre("cp", "CP")}{thFiltre("dossier", "Dossier")}
                 {thFiltre("bien", "Bien financé")}{thFiltre("loyers", "Loyers")}{thFiltre("fin", "Fin contrat")}
                 {thFiltre("ttc", "Loyer TTC", true)}{thFiltre("vr", "VR dossier", true)}
-                {thFiltre("empiler", "À empiler", true)}{thFiltre("etat", "État")}{thFiltre("retour", "Retour")}
+                {thFiltre("empiler", "À empiler", true)}{thFiltre("etat", "État")}{thFiltre("retour", "Suivi")}
               </tr>
             </thead>
             <tbody>
@@ -7496,10 +7530,61 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
                     <td className="whitespace-nowrap px-3 py-1.5 text-right font-black text-slate-700">{eur(r.renouv.vr)}</td>
                     <td className={`whitespace-nowrap px-3 py-1.5 text-right font-bold ${(r.renouv.empiler ?? 0) < 0 ? "text-emerald-600" : "text-slate-600"}`}>{eur(r.renouv.empiler)}</td>
                     <td className="whitespace-nowrap px-3 py-1.5"><span className={`rounded-full px-2 py-0.5 text-[9.5px] font-bold ${(r.renouv.etatDossier || "").toLowerCase().includes("sain") ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>{r.renouv.etatDossier || "—"}</span></td>
-                    <td className="max-w-[140px] truncate px-3 py-1.5 text-slate-500" title={(r.renouv.retour || "") + (r.renouv.signature ? " · signé le " + r.renouv.signature : "")}>
-                      {r.renouv.signature ? "✍️ " + r.renouv.signature : (r.renouv.retour || "—")}
+                    <td className="px-3 py-1.5">
+                      <div className="flex items-center gap-1.5">
+                        {r.renouv.retour
+                          ? <span className={"whitespace-nowrap rounded-full px-2 py-0.5 text-[9.5px] font-bold " + (r.renouv.retour.toLowerCase().includes("signé") ? "bg-emerald-100 text-emerald-700" : r.renouv.retour.toLowerCase().includes("pas") ? "bg-slate-200 text-slate-500" : "bg-amber-100 text-amber-700")}>{r.renouv.retour}</span>
+                          : <span className="text-slate-400">—</span>}
+                        {r.renouv.signature && <span className="whitespace-nowrap text-[10px] font-bold text-emerald-700">✍️ {r.renouv.signature}</span>}
+                        <button onClick={() => ouvrirEditeur(r)} title="Remplir le suivi commercial (s'écrit dans le Sheet)"
+                          className={"shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-black " + (edite === r.dossier ? "border-cyan-500 bg-cyan-50 text-cyan-700" : "border-slate-200 text-slate-400 hover:border-cyan-400 hover:text-cyan-600")}>✎</button>
+                        {envois[r.dossier] === "encours" && <span className="text-[9px] font-bold text-cyan-600">⏳</span>}
+                        {envois[r.dossier] === "ok" && <span className="text-[9px] font-black text-emerald-600" title="Enregistré dans le Sheet">✓</span>}
+                        {envois[r.dossier] === "ko" && <span className="text-[9px] font-black text-rose-600" title="Échec d'écriture dans le Sheet — vérifie RENOUV_SCRIPT_URL et le script Apps Script">⚠</span>}
+                      </div>
                     </td>
                   </tr>
+                  {edite === r.dossier && draft && (
+                    <tr className="border-t border-cyan-100 bg-cyan-50/50">
+                      <td colSpan={14} className="px-4 py-3">
+                        <div className="flex flex-wrap items-end gap-3">
+                          <label className="block">
+                            <span className="block text-[9px] font-black uppercase tracking-wider text-slate-400">Commercial</span>
+                            <input list="comm-suggest" value={draft.commercial} onChange={(e) => setDraft({ ...draft, commercial: e.target.value })} className="mt-0.5 w-28 rounded-lg border border-slate-200 px-2 py-1 text-[11px] outline-none focus:border-cyan-500" />
+                          </label>
+                          <label className="block">
+                            <span className="block text-[9px] font-black uppercase tracking-wider text-slate-400">Statut du retour</span>
+                            <select value={draft.statutRetour} onChange={(e) => setDraft({ ...draft, statutRetour: e.target.value })} className="mt-0.5 rounded-lg border border-slate-200 px-2 py-1 text-[11px] outline-none focus:border-cyan-500">
+                              <option value="">—</option>
+                              {["À appeler", "Renouvellement signé", "Pas intéressé"].map((st) => <option key={st} value={st}>{st}</option>)}
+                            </select>
+                          </label>
+                          <label className="min-w-[240px] flex-1">
+                            <span className="block text-[9px] font-black uppercase tracking-wider text-slate-400">Retour du commercial</span>
+                            <input value={draft.retour} onChange={(e) => setDraft({ ...draft, retour: e.target.value })} placeholder="Ce qui s'est dit à l'appel…" className="mt-0.5 w-full rounded-lg border border-slate-200 px-2 py-1 text-[11px] outline-none focus:border-cyan-500" />
+                          </label>
+                          <label className="block">
+                            <span className="block text-[9px] font-black uppercase tracking-wider text-slate-400">Date de signature</span>
+                            <input type="date" value={draft.dateSignature} onChange={(e) => setDraft({ ...draft, dateSignature: e.target.value })} className="mt-0.5 rounded-lg border border-slate-200 px-2 py-1 text-[11px] outline-none focus:border-cyan-500" />
+                          </label>
+                          <label className="block">
+                            <span className="block text-[9px] font-black uppercase tracking-wider text-slate-400">Signé après le loyer n°</span>
+                            <input type="number" value={draft.signeApres} onChange={(e) => setDraft({ ...draft, signeApres: e.target.value })} className="mt-0.5 w-20 rounded-lg border border-slate-200 px-2 py-1 text-[11px] outline-none focus:border-cyan-500" />
+                          </label>
+                          <label className="block">
+                            <span className="block text-[9px] font-black uppercase tracking-wider text-slate-400">Date de relance</span>
+                            <input type="date" value={draft.dateRelance} onChange={(e) => setDraft({ ...draft, dateRelance: e.target.value })} className="mt-0.5 rounded-lg border border-slate-200 px-2 py-1 text-[11px] outline-none focus:border-cyan-500" />
+                          </label>
+                          <datalist id="comm-suggest"><option value="Corentin" /><option value="Nicolas" /></datalist>
+                          <div className="flex items-center gap-1.5">
+                            <button onClick={() => enregistrerSuivi(r)} className="rounded-xl px-3 py-1.5 text-[11px] font-black text-white shadow-sm" style={{ background: "linear-gradient(135deg,#57c26b,#4f9ee8)" }}>💾 Enregistrer</button>
+                            <button onClick={() => { setEdite(null); setDraft(null); }} className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-black text-slate-500 hover:bg-slate-100">✕</button>
+                          </div>
+                        </div>
+                        <div className="mt-1.5 text-[10px] font-bold text-slate-400">S'écrit directement dans le Sheet « Base contrats » (colonnes Commercial → Date de relance) du dossier {r.dossier}.</div>
+                      </td>
+                    </tr>
+                  )}
                 );
               })}
             </tbody>
