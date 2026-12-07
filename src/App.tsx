@@ -3581,12 +3581,14 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
     if (!cTexte.trim()) return;
     const estAuj = cDate === dateParis();
     const base = { date: estAuj ? "auj." : (cDate.slice(0, 5) || "auj."), dateISO: cDate || dateParis(), heure: heureParis(), contactId: cCt || undefined, dealId: cDl || undefined };
-    // 1. L'activité réalisée (compte-rendu horodaté sur cette entreprise).
-    onActivite(e.id, { ...base, texte: cTexte.trim(), type: cType });
-    // 2. L'action suivante : tâche/réunion datée → visible dans l'agenda
-    //    dès l'enregistrement (mêmes liens contact/deal).
+    // Modèle « relance renouvellement » (canvas validé) : quand une action
+    // suivante est planifiée, UNE SEULE carte = ce qui a été fait (sous-bloc ‖)
+    // + ce qu'il reste à faire (titre + échéance agenda). Sans action suivante,
+    // on consigne l'activité réalisée seule, comme avant.
     if (cAvecSuivante && cTexteSuivante.trim() && cEcheanceSuivante.trim()) {
-      onActivite(e.id, { ...base, texte: cTexteSuivante.trim(), type: cTypeSuivante, echeance: cEcheanceSuivante.trim() });
+      onActivite(e.id, { ...base, texte: cTexteSuivante.trim() + (cTexte.trim() ? "‖" + cTexte.trim() : ""), type: cTypeSuivante, echeance: cEcheanceSuivante.trim() });
+    } else {
+      onActivite(e.id, { ...base, texte: cTexte.trim(), type: cType });
     }
     fermerConsigner();
   };
@@ -4765,12 +4767,14 @@ function VueAgenda({ etat, onOuvre, onAjouter, onMajActivite, monEmail }: { etat
     if (!entId || !texteFait.trim()) return;
     const estAuj = dateFait === dateParis();
     const base = { date: estAuj ? "auj." : (dateFait.slice(0, 5) || "auj."), dateISO: dateFait || aujourdhui, heure: heureParis(), contactId: ctId || undefined, dealId: dlId || undefined };
-    // 1. L'activité réalisée (compte-rendu horodaté sur l'entreprise).
-    onAjouter(entId, { ...base, texte: texteFait.trim(), type: typeFait });
-    // 2. L'action suivante : tâche/réunion datée → visible dans l'agenda
-    //    dès l'enregistrement (mêmes liens contact/deal).
+    // Modèle « relance renouvellement » (canvas validé) : quand une action
+    // suivante est planifiée, UNE SEULE carte = ce qui a été fait (sous-bloc ‖)
+    // + ce qu'il reste à faire (titre + échéance agenda). Sans action suivante,
+    // on consigne l'activité réalisée seule, comme avant.
     if (avecSuivante && texteSuivante.trim() && echeanceSuivante.trim()) {
-      onAjouter(entId, { ...base, texte: texteSuivante.trim(), type: typeSuivante, echeance: echeanceSuivante.trim() });
+      onAjouter(entId, { ...base, texte: texteSuivante.trim() + (texteFait.trim() ? "‖" + texteFait.trim() : ""), type: typeSuivante, echeance: echeanceSuivante.trim() });
+    } else {
+      onAjouter(entId, { ...base, texte: texteFait.trim(), type: typeFait });
     }
     fermerForm();
   };
