@@ -2546,8 +2546,7 @@ function Chronologie({ events, onOuvre, contacts, deals, onSupprimer, onMaj, onO
                             className="rounded-lg border border-slate-200 px-2 py-0.5 text-[11px] font-bold text-slate-500 hover:bg-slate-50">Annuler</button>
                         </div>
                       </div>
-                    ) : (
-                      {(() => {
+                    ) : (() => {
                         const sep = (ev.texte || "").indexOf("‖");
                         const principal = sep >= 0 ? (ev.texte || "").slice(0, sep) : ev.texte;
                         const retour = sep >= 0 ? (ev.texte || "").slice(sep + 1).trim() : "";
@@ -2562,7 +2561,6 @@ function Chronologie({ events, onOuvre, contacts, deals, onSupprimer, onMaj, onO
                           )}
                         </>);
                       })()}
-                    )}
                     {/* Panneau IA des appels Ringover : repliable */}
                     {(ev.type === "appel" && !!(ev.resumeIA || ev.transcription || ev.sentiment)) && (
                       <div className="mt-2 overflow-hidden rounded-xl border border-emerald-100 bg-gradient-to-br from-emerald-50/80 to-cyan-50/50">
