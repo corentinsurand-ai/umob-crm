@@ -7498,10 +7498,10 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
           <table className="w-full text-left text-[11.5px]">
             <thead className="sticky top-0 bg-slate-50 text-[9.5px] font-black uppercase tracking-wider text-slate-400">
               <tr>
-                {thFiltre("prio", "Prio")}{thFiltre("client", "Client (code EBP)")}{thFiltre("contact", "Contact")}{thFiltre("tel", "Téléphone")}{thFiltre("cp", "CP")}{thFiltre("dossier", "Dossier")}
+                {thFiltre("prio", "Prio")}{thFiltre("client", "Client (code EBP)")}{thFiltre("retour", "Suivi")}{thFiltre("contact", "Contact")}{thFiltre("tel", "Téléphone")}{thFiltre("cp", "CP")}{thFiltre("dossier", "Dossier")}
                 {thFiltre("bien", "Bien financé")}{thFiltre("loyers", "Loyers")}{thFiltre("fin", "Fin contrat")}
                 {thFiltre("ttc", "Loyer TTC", true)}{thFiltre("vr", "VR dossier", true)}
-                {thFiltre("empiler", "À empiler", true)}{thFiltre("etat", "État")}{thFiltre("retour", "Suivi")}
+                {thFiltre("empiler", "À empiler", true)}{thFiltre("etat", "État")}
               </tr>
             </thead>
             <tbody>
@@ -7520,17 +7520,6 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
                             <span className="text-slate-500">client non rattaché</span>{" "}<span className="font-mono text-[10px] text-slate-400">{r.code}</span>{fiches.length > 1 ? <span className="ml-1 rounded-full bg-amber-100 px-1.5 text-[9px] font-black text-amber-700">{fiches.length} fiches</span> : null}
                           </span>}
                     </td>
-                    <td className="max-w-[150px] truncate px-3 py-1.5 text-slate-600" title={r.contact}>{r.contact || "—"}</td>
-                    <td className="whitespace-nowrap px-3 py-1.5 text-slate-600">{r.tel ? <a href={"tel:" + r.tel.replace(/\s/g, "")} className="text-cyan-700 hover:underline">{r.tel}</a> : "—"}</td>
-                    <td className="whitespace-nowrap px-3 py-1.5 text-slate-600">{fiche?.cp ? <span className="font-mono text-[10.5px]">{fiche.cp}</span> : <span className="text-slate-300" title="Pas de code postal : dossier non rattaché à une fiche, ou CP absent de la fiche (le Sheet Base contrats n'a pas de colonne CP)">—</span>}</td>
-                    <td className="px-3 py-1.5 font-mono text-[10.5px] text-cyan-700">{r.dossier}</td>
-                    <td className="max-w-[220px] truncate px-3 py-1.5 text-slate-500" title={r.renouv.bien}>{r.renouv.bien || "—"}</td>
-                    <td className="whitespace-nowrap px-3 py-1.5 text-slate-500">{r.renouv.loyersPayes ?? "?"}/{r.renouv.duree ?? "?"}</td>
-                    <td className="whitespace-nowrap px-3 py-1.5 text-slate-600">{r.fin || "—"}</td>
-                    <td className="whitespace-nowrap px-3 py-1.5 text-right text-slate-600">{eur(r.renouv.loyerTTC)}</td>
-                    <td className="whitespace-nowrap px-3 py-1.5 text-right font-black text-slate-700">{eur(r.renouv.vr)}</td>
-                    <td className={`whitespace-nowrap px-3 py-1.5 text-right font-bold ${(r.renouv.empiler ?? 0) < 0 ? "text-emerald-600" : "text-slate-600"}`}>{eur(r.renouv.empiler)}</td>
-                    <td className="whitespace-nowrap px-3 py-1.5"><span className={`rounded-full px-2 py-0.5 text-[9.5px] font-bold ${(r.renouv.etatDossier || "").toLowerCase().includes("sain") ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>{r.renouv.etatDossier || "—"}</span></td>
                     <td className="px-3 py-1.5">
                       <div className="flex items-center gap-1.5">
                         {r.renouv.retour
@@ -7544,6 +7533,17 @@ function VueRenouvellements({ etat, onOuvreFiche, onResync, majEtat }: { etat: E
                         {envois[r.dossier] === "ko" && <span className="text-[9px] font-black text-rose-600" title="Échec d'écriture dans le Sheet — vérifie RENOUV_SCRIPT_URL et le script Apps Script">⚠</span>}
                       </div>
                     </td>
+                    <td className="max-w-[150px] truncate px-3 py-1.5 text-slate-600" title={r.contact}>{r.contact || "—"}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5 text-slate-600">{r.tel ? <a href={"tel:" + r.tel.replace(/\s/g, "")} className="text-cyan-700 hover:underline">{r.tel}</a> : "—"}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5 text-slate-600">{fiche?.cp ? <span className="font-mono text-[10.5px]">{fiche.cp}</span> : <span className="text-slate-300" title="Pas de code postal : dossier non rattaché à une fiche, ou CP absent de la fiche (le Sheet Base contrats n'a pas de colonne CP)">—</span>}</td>
+                    <td className="px-3 py-1.5 font-mono text-[10.5px] text-cyan-700">{r.dossier}</td>
+                    <td className="max-w-[220px] truncate px-3 py-1.5 text-slate-500" title={r.renouv.bien}>{r.renouv.bien || "—"}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5 text-slate-500">{r.renouv.loyersPayes ?? "?"}/{r.renouv.duree ?? "?"}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5 text-slate-600">{r.fin || "—"}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5 text-right text-slate-600">{eur(r.renouv.loyerTTC)}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5 text-right font-black text-slate-700">{eur(r.renouv.vr)}</td>
+                    <td className={`whitespace-nowrap px-3 py-1.5 text-right font-bold ${(r.renouv.empiler ?? 0) < 0 ? "text-emerald-600" : "text-slate-600"}`}>{eur(r.renouv.empiler)}</td>
+                    <td className="whitespace-nowrap px-3 py-1.5"><span className={`rounded-full px-2 py-0.5 text-[9.5px] font-bold ${(r.renouv.etatDossier || "").toLowerCase().includes("sain") ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>{r.renouv.etatDossier || "—"}</span></td>
                   </tr>
                   {edite === r.dossier && draft && (
                     <tr className="border-t border-cyan-100 bg-cyan-50/50">
