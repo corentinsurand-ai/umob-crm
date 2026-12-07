@@ -2474,7 +2474,9 @@ function Chronologie({ events, onOuvre, contacts, deals, onSupprimer, onMaj, onO
                     style={{ borderColor: meta.couleur + "55" }}
                     title={meta.libelle}>{meta.icone}</span>
                   {/* Carte */}
-                  <div className={"min-w-0 flex-1 rounded-[14px] border p-3.5 transition-colors " + (tacheFaite ? "border-slate-100 bg-slate-50/60" : "border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_6px_16px_rgba(15,23,42,0.06)] hover:border-slate-300")}>
+                  <div className={"relative min-w-0 flex-1 overflow-hidden rounded-[14px] border p-3.5 transition-colors " + (tacheFaite ? "border-slate-100 bg-slate-50/60" : "border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_6px_16px_rgba(15,23,42,0.06)] hover:border-slate-300")}>
+                    {/* Barre d'accent : signe visuel « relance renouvellement » (1 carte = 1 action) */}
+                    {ev.dossierRenouv && <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: "linear-gradient(180deg,#57c26b,#4f9ee8)" }} />}
                     {/* Ligne 1 : type + statut + heure + auteur + actions au survol */}
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.08em]"
@@ -2492,6 +2494,10 @@ function Chronologie({ events, onOuvre, contacts, deals, onSupprimer, onMaj, onO
                           <span className="flex h-[16px] w-[16px] items-center justify-center rounded-full bg-slate-200 text-[8px] font-black text-slate-600">{(nomAuteur(ev.auteur).split(" ").map((m) => m[0] || "").join("") || "·").slice(0, 2)}</span>
                           <span className="text-[11px] font-semibold text-slate-500">{nomAuteur(ev.auteur)}</span>
                         </span>
+                      )}
+                      {/* Échéance remontée DANS l'en-tête (design relance renouvellement) */}
+                      {ev.echeance && (ev.type === "tache" || ev.type === "reunion") && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[10.5px] font-bold text-slate-600 shadow-sm">📌 échéance <span className="font-black text-rose-600">{ev.echeance}</span>{heureEchAff}</span>
                       )}
                       {(onMaj || onSupprimer) && (
                         <span className="ml-auto flex items-center gap-0.5 opacity-0 transition-opacity group-hover/act:opacity-100">
@@ -2541,13 +2547,21 @@ function Chronologie({ events, onOuvre, contacts, deals, onSupprimer, onMaj, onO
                         </div>
                       </div>
                     ) : (
-                      <p className={"mt-2 whitespace-pre-wrap text-[13.5px] leading-[1.6] " + (tacheFaite ? "text-slate-400 line-through" : "text-slate-800")}>{ev.texte}</p>
-                    )}
-                    {/* Échéance des tâches & réunions planifiées */}
-                    {ev.echeance && (ev.type === "tache" || ev.type === "reunion") && (
-                      <div className="mt-2">
-                        <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[10.5px] font-bold text-slate-600 shadow-sm">📌 échéance {ev.echeance}{heureEchAff}</span>
-                      </div>
+                      {(() => {
+                        const sep = (ev.texte || "").indexOf("‖");
+                        const principal = sep >= 0 ? (ev.texte || "").slice(0, sep) : ev.texte;
+                        const retour = sep >= 0 ? (ev.texte || "").slice(sep + 1).trim() : "";
+                        return (<>
+                          <p className={"mt-2 whitespace-pre-wrap text-[13.5px] font-bold leading-[1.6] " + (tacheFaite ? "text-slate-400 line-through" : "text-slate-800")}>{principal}</p>
+                          {/* Sous-bloc « Retour consigné » : le retour commercial vit DANS la carte de la tâche */}
+                          {retour && (
+                            <div className="mt-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                              <p className="text-[9px] font-black uppercase tracking-wider text-slate-400">💬 Retour consigné au client</p>
+                              <p className="mt-0.5 text-[12px] font-bold italic text-slate-600">« {retour} »</p>
+                            </div>
+                          )}
+                        </>);
+                      })()}
                     )}
                     {/* Panneau IA des appels Ringover : repliable */}
                     {(ev.type === "appel" && !!(ev.resumeIA || ev.transcription || ev.sentiment)) && (
@@ -7352,13 +7366,11 @@ function VueRenouvellements({ etat, onOuvreFiche, onAjouter, onResync, majEtat }
     const f = ficheDe(r);
     if (!f) { window.alert("Client non rattaché : ce dossier n'est lié à aucune fiche CRM (code EBP introuvable), impossible d'y créer la relance."); return; }
     const fr = isoVersFr(draft.dateRelance);
-    // Modèle « Consigner » : 1) une ligne « ce qui a été fait » (le retour
-    // commercial, horodatée), 2) la tâche de relance qui s'y réfère → les deux
-    // se suivent dans la timeline et se lisent comme une seule action.
-    const base = { date: "auj.", dateISO: dateParis(), heure: heureParis() };
+    // UNE SEULE activité (design validé) : le retour consigné est embarqué
+    // derrière le séparateur ‖ → la timeline l'affiche en sous-bloc grisé
+    // « 💬 Retour consigné » dans la même carte.
     const retourTxt = (draft.retour || "").trim();
-    if (retourTxt) onAjouter(f.id, { ...base, texte: "📞 Retour commercial — " + retourTxt, type: "appel" });
-    onAjouter(f.id, { ...base, texte: "🔔 Relance renouvellement — " + (f.nomCommercial || f.nom) + " (dossier " + r.dossier + ")" + (retourTxt ? " — à faire suite au retour consigné" : ""), type: "tache", echeance: fr, dossierRenouv: r.dossier });
+    onAjouter(f.id, { date: "auj.", dateISO: dateParis(), heure: heureParis(), texte: "🔔 Relance renouvellement — " + (f.nomCommercial || f.nom) + " (dossier " + r.dossier + ")" + (retourTxt ? "‖" + retourTxt : ""), type: "tache", echeance: fr, dossierRenouv: r.dossier });
     setRelances((s) => ({ ...s, [r.dossier]: "ok" }));
   };
   const eur = (n?: number) => (n === undefined || n === null || Number.isNaN(n) ? "—" : Math.round(n).toLocaleString("fr-FR") + " €");
