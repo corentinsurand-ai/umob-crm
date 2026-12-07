@@ -2992,7 +2992,11 @@ function SyncSheetOuverture({ ent, contacts, onModifie, onMajContacts }: { ent: 
    2. à défaut, SIREN identique ;
    et à l'intérieur du compte, le bloc contrat n'est enrichi QUE si son N° DE
    DOSSIER LOCAM correspond exactement. Sinon : on ne touche à RIEN. ── */
-const URL_SHEET_CONTRATS_CSV = "https://docs.google.com/spreadsheets/d/1BqPp8wPdf_RieDr2vTLofJ1_TrbfMz0lHgkJ_xgwapU/gviz/tq?tqx=out:csv&sheet=Renouvellements&tq=select%20*";
+// PAS de tqx ici : chaque page ajoute "&tqx=out:csv;reqId:<unique>" → URL
+// différente à chaque fetch, sinon Google gviz sert un SNAPSHOT EN CACHE
+// (bug réel : la ligne M'Barek du Sheet restait invisible dans le CRM alors
+// qu'elle existait bien, parce que l'URL fixe était servie depuis le cache).
+const URL_SHEET_CONTRATS_CSV = "https://docs.google.com/spreadsheets/d/1BqPp8wPdf_RieDr2vTLofJ1_TrbfMz0lHgkJ_xgwapU/gviz/tq?sheet=Renouvellements&tq=select%20*";
 let cacheContratsBase: { at: number; lignes: string[][] } | null = null;
 
 // Lecture paginée du CSV gviz (même mécanique que lireToutSheet, cache 60 s).
@@ -3019,7 +3023,7 @@ const lireContratsBase = async (): Promise<string[][]> => {
   const vues = new Set<string>();
   const toutes: string[][] = [];
   for (let off = 0; off < 5000;) {
-    const page = parserCSV(await fetchContratsCsv(URL_SHEET_CONTRATS_CSV + "%20offset%20" + off));
+    const page = parserCSV(await fetchContratsCsv(URL_SHEET_CONTRATS_CSV + "%20offset%20" + off + "&tqx=out:csv;reqId:" + (off + 1) + "-" + (Date.now() % 2147483000)));
     if (page.length === 0) break;
     // Le gviz de cet onglet ne renvoie PAS de ligne d'en-têtes : TOUTES les
     // lignes sont des données (la ligne 1 du Sheet, une note, sera écartée
@@ -3157,14 +3161,14 @@ const parserContratsBase = (lignes: string[][]): LigneRenouv[] => {
    commercial, Date de relance). Fusionnés dans la vue 🔄 Renouvellements
    avec un badge « RELOC » à la place de la priorité. Rattachement identique
    au reste du CRM : code client EBP, à défaut SIREN, jamais par nom. */
-const URL_SHEET_RELOCATIONS_CSV = "https://docs.google.com/spreadsheets/d/1BqPp8wPdf_RieDr2vTLofJ1_TrbfMz0lHgkJ_xgwapU/gviz/tq?tqx=out:csv&sheet=Relocations&tq=select%20*";
+const URL_SHEET_RELOCATIONS_CSV = "https://docs.google.com/spreadsheets/d/1BqPp8wPdf_RieDr2vTLofJ1_TrbfMz0lHgkJ_xgwapU/gviz/tq?sheet=Relocations&tq=select%20*";
 let cacheRelocations: { at: number; lignes: string[][] } | null = null;
 const lireRelocations = async (): Promise<string[][]> => {
   if (cacheRelocations && Date.now() - cacheRelocations.at < 300000) return cacheRelocations.lignes;
   const vues = new Set<string>();
   const toutes: string[][] = [];
   for (let off = 0; off < 5000;) {
-    const page = parserCSV(await fetchContratsCsv(URL_SHEET_RELOCATIONS_CSV + "%20offset%20" + off));
+    const page = parserCSV(await fetchContratsCsv(URL_SHEET_RELOCATIONS_CSV + "%20offset%20" + off + "&tqx=out:csv;reqId:" + (off + 1) + "-" + (Date.now() % 2147483000)));
     if (page.length === 0) break;
     let nouvelles = 0;
     for (const l of page) {
