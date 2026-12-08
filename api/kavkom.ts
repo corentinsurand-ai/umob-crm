@@ -476,25 +476,42 @@ export default async function handler(req: any, res: any) {
   // ── Analyse IA par Mistral : analyse commerciale + extraction ──
   let ia: any = {};
   if (MIST && transcription) {
-    try {
+    // L'analyse IA échouait SILENCIEUSEMENT (console.log invisible en prod) : on
+    // journalise désormais chaque échec dans kavkom-journal + 1 retry automatique.
+    const analyser = async (): Promise<any> => {
       const rm = await fetch("https://api.mistral.ai/v1/chat/completions", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + MIST },
         body: JSON.stringify({
-          model: "mistral-small-latest", temperature: 0.2, max_tokens: 1600, // 700 tronquait le JSON AVANT la clé scorecard (7 critères + justifications) — elle n'arrivait jamais
+          model: "mistral-small-latest", temperature: 0.2, max_tokens: 1600,
           messages: [
             { role: "system", content: PROMPT_SYSTEME },
-            { role: "user", content: transcription.slice(0, 24000) }, // appels longs : 24k car. au lieu de 8k (les résumés tronquaient)
+            { role: "user", content: transcription.slice(0, 24000) },
           ],
         }),
       });
-      if (rm.ok) {
-        const jm: any = await rm.json();
-        const t: string = (jm.choices && jm.choices[0] && jm.choices[0].message && jm.choices[0].message.content) || "";
-        const m2 = t.match(/\{[\s\S]*\}/);
-        if (m2) { try { ia = JSON.parse(m2[0]); } catch (e) { console.log("Mistral JSON illisible:", t.slice(0, 300)); } }
-      } else { console.log("Mistral statut:", rm.status); }
-    } catch (e) { console.log("Mistral erreur:", e); }
+      if (!rm.ok) return { erreur: "HTTP " + rm.status + " : " + (await rm.text()).slice(0, 150) };
+      const jm: any = await rm.json();
+      const t: string = (jm.choices && jm.choices[0] && jm.choices[0].message && jm.choices[0].message.content) || "";
+      const m2 = t.match(/\{[\s\S]*\}/);
+      if (!m2) return { erreur: "pas de JSON : " + t.slice(0, 150) };
+      try { return JSON.parse(m2[0]); } catch (e: any) { return { erreur: "JSON illisible : " + t.slice(0, 150) }; }
+    };
+    try {
+      ia = await analyser();
+      if (!ia || ia.erreur) {
+        await journaliser("mistral-ko-1", String((ia && ia.erreur) || "?").slice(0, 200));
+        ia = await analyser(); // 2e tentative (429/quota ponctuel…)
+      }
+      if (!ia || ia.erreur) {
+        await journaliser("mistral-ko-2", String((ia && ia.erreur) || "?").slice(0, 200));
+        ia = {};
+      } else if (!ia.resume) {
+        await journaliser("mistral-sans-resume", JSON.stringify(ia).slice(0, 200));
+      } else {
+        await journaliser("mistral-ok", String(ia.resume).slice(0, 100));
+      }
+    } catch (e: any) { await journaliser("mistral-erreur", String(e).slice(0, 200)); ia = {}; }
   }
 
   // ── Lecture de l'état du CRM (service role : contourne la RLS, côté serveur uniquement) ──
