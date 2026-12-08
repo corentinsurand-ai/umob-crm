@@ -2605,7 +2605,7 @@ function Chronologie({ events, onOuvre, contacts, deals, onSupprimer, onMaj, onO
                         </>);
                       })()}
                     {/* Panneau IA des appels Ringover : repliable */}
-                    {(ev.type === "appel" && !!(ev.resumeIA || ev.transcription || ev.sentiment)) && (
+                    {((ev.type === "appel" || !!ev.appelId) && !!(ev.resumeIA || ev.transcription || ev.sentiment)) && (
                       <div className="mt-2 overflow-hidden rounded-xl border border-emerald-100 bg-gradient-to-br from-emerald-50/80 to-cyan-50/50">
                         <button onClick={() => setIaFermee((f) => ({ ...f, [i]: !f[i] }))} className="flex w-full items-center flex-wrap gap-1.5 px-2.5 py-1.5 text-left">
                           <span className="text-[10.5px] font-black text-emerald-700">✨ Analyse IA de l'appel</span>
@@ -3724,9 +3724,15 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
     // à jour (texte ajusté, contact lié, deal lié) au lieu de le recréer, et
     // la relance devient une vraie tâche datée (choix Corentin 08/12).
     if (consignerDepuis) {
-      onMajActivite?.(consignerDepuis, { texte: cTexte.trim(), contactId: cCt || undefined, dealId: cDl || undefined });
       if (cAvecSuivante && cTexteSuivante.trim() && cEcheanceSuivante.trim()) {
-        onActivite(e.id, { date: "auj.", dateISO: dateParis(), heure: heureParis(), texte: cTexteSuivante.trim(), type: cTypeSuivante, echeance: cEcheanceSuivante.trim(), contactId: cCt || undefined, dealId: cDl || undefined } as Activite);
+        // Modèle convenu : UNE SEULE carte — l'appel DEVIENT la tâche « à faire »
+        // (relance en titre, appel en « retour consigné » derrière ‖). Plus de
+        // carte appel + carte relance séparées. Les enrichissements de l'appel
+        // (analyse IA, transcription, enregistrement, appelId) restent sur la
+        // carte — le panneau IA s'affiche aussi pour type « tache » + appelId.
+        onMajActivite?.(consignerDepuis, { texte: cTexteSuivante.trim() + (cTexte.trim() ? "‖" + cTexte.trim() : ""), type: "tache", echeance: cEcheanceSuivante.trim(), faitType: "appel", contactId: cCt || undefined, dealId: cDl || undefined });
+      } else {
+        onMajActivite?.(consignerDepuis, { texte: cTexte.trim(), contactId: cCt || undefined, dealId: cDl || undefined });
       }
       fermerConsigner();
       return;
