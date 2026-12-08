@@ -209,7 +209,7 @@ export default async function handler(req: any, res: any) {
           const rj = await fetch(base + "/rest/v1/crm_etat?select=data&id=eq.kavkom-journal", { headers: h });
           const rowsj: any[] = rj.ok ? await rj.json() : [];
           const entrees = (rowsj[0] && rowsj[0].data && Array.isArray(rowsj[0].data.entrees)) ? rowsj[0].data.entrees : [];
-          diag.journal = entrees.slice(-10).reverse();
+          diag.journal = entrees.slice(-12).reverse();
           if (!diag.journal.length) diag.noteJournal = "aucun POST reçu depuis l'installation du webhook — si tu as passé un appel, Kavkom ne l'a pas encore poussé (config non sauvegardée ou case CDR décochée)";
         } catch (e: any) { diag.noteJournal = "journal illisible: " + String(e).slice(0, 100); }
       } catch (e: any) { diag.noteCRM = "lecture CRM impossible: " + String(e).slice(0, 120); }
@@ -243,7 +243,8 @@ export default async function handler(req: any, res: any) {
       const rl = await fetch(base + "/rest/v1/crm_etat?select=data&id=eq.kavkom-journal", { headers: h });
       const rows: any[] = rl.ok ? await rl.json() : [];
       const ancien = (rows[0] && rows[0].data && Array.isArray(rows[0].data.entrees)) ? rows[0].data.entrees : [];
-      const entree = { ts: new Date().toISOString(), ip: String((req.headers && (req.headers["x-forwarded-for"] || req.headers["x-real-ip"])) || ""), ct: String((req.headers && req.headers["content-type"]) || ""), taille: (typeof req.body === "string" ? req.body.length : (req.body ? JSON.stringify(req.body).length : 0)), resultat, note: String(note).slice(0, 200) };
+      const corpsBrut = typeof req.body === "string" ? req.body : (req.body ? JSON.stringify(req.body) : "");
+      const entree = { ts: new Date().toISOString(), ip: String((req.headers && (req.headers["x-forwarded-for"] || req.headers["x-real-ip"])) || ""), ct: String((req.headers && req.headers["content-type"]) || ""), taille: corpsBrut.length, corps: corpsBrut.slice(0, 800), resultat, note: String(note).slice(0, 200) };
       await fetch(base + "/rest/v1/crm_etat", { method: "POST", headers: { ...h, Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ id: "kavkom-journal", data: { entrees: [...ancien, entree].slice(-50) } }) });
     } catch (e: any) { console.log("Journal KO:", String(e).slice(0, 120)); }
   };
@@ -293,7 +294,7 @@ export default async function handler(req: any, res: any) {
   // déclenchent un traitement. ──
   if (!formulaire && !payload.replay_cdr && (EVENEMENTS_BRUIT.includes(evt) || (!d.xml_cdr_uuid && !d.cdr_uuid))) {
     console.log("Webhook ignoré (événement live sans CDR):", evt, String(d.callId || ""));
-    await journaliser("ignore-live", "evt=" + evt);
+    await journaliser("ignore-live", "evt=" + evt + (d.callId ? " callId=" + d.callId : "") + " — champs=" + Object.keys(d).slice(0, 25).join(","));
     return res.status(200).json({ ok: true, ignore: evt || "live" });
   }
 
