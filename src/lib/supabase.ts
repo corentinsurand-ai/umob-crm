@@ -30,7 +30,13 @@ export interface LigneEtat {
   maj?: string;
 }
 
-const TAILLE_SHARD = 1_000_000; // ~1 Mo de JSON par ligne shard
+// ⚠️ 08/12 : à 1 Mo, l'upsert jsonb commence à dépasser le statement_timeout
+// Supabase (57014 — la base a grossi, cf. les timeouts lecture du webhook). Les
+// sauvegardes échouaient EN SILENCE (indicateur sync « erreur » ignoré) : une
+// fiche créée apparaissait dans la session puis disparaissait au refresh.
+// 400 Ko par shard : chaque écriture repasse très largement sous le timeout.
+// ⚠️ DOIT RESTER IDENTIQUE à SHARD_TAILLE de api/kavkom.ts (même découpe).
+const TAILLE_SHARD = 400_000; // ~400 Ko de JSON par ligne shard
 
 function idShard(n: number): string {
   return "ent-" + String(n).padStart(4, "0");
@@ -143,7 +149,16 @@ export async function chargerEtat(): Promise<unknown | null> {
 /** Sauvegarde l'état en shards (main + ent-NNNN) en ne réécrivant QUE CE QUI
  * A CHANGÉ (diff contre memoBase/memoShards), puis supprime les shards
  * obsolètes si la découpe a changé de taille. Rien n'a changé → zéro requête. */
+/** Sauvegarde avec RETRY : la 1re tentative peut échouer sur un timeout
+ * passager (57014) — on retente UNE fois avant d'abandonner. */
 export async function sauverEtat(etat: unknown): Promise<void> {
+  for (let essai = 0; ; essai++) {
+    try { return await sauverEtatUneFois(etat); }
+    catch (e) { if (essai >= 1) throw e; await new Promise((r) => setTimeout(r, 900)); }
+  }
+}
+
+async function sauverEtatUneFois(etat: unknown): Promise<void> {
   const { base, shards } = decouperShards(etat);
   const maj = new Date().toISOString();
   const jBase = JSON.stringify(base);
