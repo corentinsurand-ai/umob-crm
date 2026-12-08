@@ -20,12 +20,15 @@ function hrefFiche(type: string, id: string) {
 // ── CLICK-TO-CALL KAVKOM : le CRM demande au backend (api/kavkom) de lancer
 // l'appel : le poste Kavkom (extension 901) sonne en premier, puis la mise en
 // relation avec le client. Le jeton API Kavkom reste côté serveur ; le front
-// n'envoie que le numéro + le secret public (VITE_KAVKOM_SECRET). ──
+// n'envoie que le numéro + le secret PUBLIC dédié au click-to-call
+// (VITE_KAVKOM_CALL_SECRET) — DIFFÉRENT du secret du webhook (KAVKOM_WEBHOOK_SECRET
+// reste privé : une valeur VITE_ est lisible dans le navigateur, elle ne doit
+// JAMAIS servir à authentifier les webhooks entrants de Kavkom). ──
 async function appelerKavkom(numero: string): Promise<void> {
   const n = (numero || "").replace(/\D/g, "");
   if (!n) { window.alert("Aucun numéro sur cette fiche."); return; }
   try {
-    const rep = await fetch("/api/kavkom", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "appeler", numero: n, secret: (import.meta.env.VITE_KAVKOM_SECRET as string | undefined) || "" }) });
+    const rep = await fetch("/api/kavkom", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "appeler", numero: n, secret: (import.meta.env.VITE_KAVKOM_CALL_SECRET as string | undefined) || "" }) });
     const j: any = await rep.json().catch(() => ({}));
     if (rep.ok && j.ok) window.alert("📞 Appel lancé : ton poste Kavkom sonne, décroche pour être mis en relation.");
     else window.alert("Appel impossible : " + (j.erreur || "statut " + rep.status));
