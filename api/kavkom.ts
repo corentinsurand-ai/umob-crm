@@ -280,14 +280,38 @@ export default async function handler(req: any, res: any) {
     // Vercel aurait déjà décodé le formulaire en objet : même traitement
     formulaire = { cdr_uuid: String(req.body.cdr_uuid), transcription_data: String(req.body.transcription_data) };
   }
+  // ── CONSTAT PROD (08/12, journal) : Kavkom envoie TOUT en form-urlencoded avec
+  // des clés à crochets : cdr[xml_cdr_uuid]=…, call[callId]=…, call[state]=…
+  // Vercel décode déjà le corps en objet (clés telles quelles) → on APLATIT en
+  // gardant le nom interne (xml_cdr_uuid, direction, state…) pour que la suite
+  // du pipeline lise des champs plats. Le JSON (replay, formats futurs) passe
+  // aussi. Les clés plates (cdr_uuid, transcription_data) sont conservées. ──
+  const aplatir = (o: any): any => {
+    const plat: any = {};
+    for (const [k, v] of Object.entries(o || {})) {
+      const m = /^(?:cdr|call)\[([^\]]+)\]$/.exec(String(k));
+      if (m) plat[m[1]] = v; else plat[k] = v;
+    }
+    return plat;
+  };
   if (!formulaire) {
-    try { payload = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {}); } catch (e) { payload = {}; }
+    if (typeof req.body === "string" && req.body.trim()) {
+      const s: string = req.body.trim();
+      if (s.startsWith("{") || s.startsWith("[")) {
+        try { payload = JSON.parse(s); } catch (e) { payload = {}; }
+      } else {
+        // corps form-urlencoded brut (cdr[...]=…&call[...]=…) non décodé par Vercel
+        try { const p: any = {}; new URLSearchParams(s).forEach((v: string, k: string) => { p[k] = v; }); payload = aplatir(p); } catch (e) { payload = {}; }
+      }
+    } else {
+      payload = aplatir(req.body || {});
+    }
   }
   console.log("WEBHOOK KAVKOM brut:", formulaire ? ("transcription cdr_uuid=" + formulaire.cdr_uuid + " (" + formulaire.transcription_data.length + " car.)") : JSON.stringify(payload).slice(0, 800));
 
   const d = payload.data || payload;
   const appelId = formulaire ? String(formulaire.cdr_uuid) : String(d.xml_cdr_uuid ?? d.cdr_uuid ?? payload.replay_cdr ?? Date.now());
-  const evt = formulaire ? "transcription" : String(payload.event ?? d.event ?? d.type ?? d.state ?? "").toLowerCase();
+  const evt = formulaire ? "transcription" : String(payload.event ?? d.event ?? d.type ?? d.state ?? "").toLowerCase(); // d.state : ringing/active/finished des événements live aplatis
 
   // ── Événements « live » (callId + state, sans xml_cdr_uuid) et états
   // intermédiaires : bruit, ignorés. Seuls le CDR complet et la transcription
