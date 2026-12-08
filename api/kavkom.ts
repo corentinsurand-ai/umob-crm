@@ -226,7 +226,10 @@ export default async function handler(req: any, res: any) {
             const champs = [e.nom, e.nomCommercial, e.ville].map((x: any) => String(x || "").toLowerCase());
             const tel = String(e.tel || "").replace(/\D/g, "");
             if (champs.some((c: string) => c.includes(qch)) || (qd.length >= 3 && tel.includes(qd))) {
-              trouve.push({ id: e.id, nom: e.nom, nomCommercial: e.nomCommercial || null, ville: e.ville || null, tel: e.tel || null, statut: e.statut || null, nbActivites: (e.activites || []).length, maj: e.maj || null });
+              trouve.push({ id: e.id, nom: e.nom, nomCommercial: e.nomCommercial || null, ville: e.ville || null, tel: e.tel || null, statut: e.statut || null, nbActivites: (e.activites || []).length, maj: e.maj || null,
+                // codes UTF-16 du nom : détecte les caractères INVISIBLES (espace
+                // insécable U+00A0, zéro largeur U+200B…) qui cassent la recherche.
+                nomCodes: Array.from(String(e.nom || "")).map((cx: string) => cx.codePointAt(0)) });
             }
           }
           diag.recherche = { q: qch, nb: trouve.length, fiches: trouve.slice(0, 20) };
