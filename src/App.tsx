@@ -17,6 +17,20 @@ let fondMouseDown: unknown = null;
 function hrefFiche(type: string, id: string) {
   return "#/" + type + "/" + encodeURIComponent(id);
 }
+// ── CLICK-TO-CALL KAVKOM : le CRM demande au backend (api/kavkom) de lancer
+// l'appel : le poste Kavkom (extension 901) sonne en premier, puis la mise en
+// relation avec le client. Le jeton API Kavkom reste côté serveur ; le front
+// n'envoie que le numéro + le secret public (VITE_KAVKOM_SECRET). ──
+async function appelerKavkom(numero: string): Promise<void> {
+  const n = (numero || "").replace(/\D/g, "");
+  if (!n) { window.alert("Aucun numéro sur cette fiche."); return; }
+  try {
+    const rep = await fetch("/api/kavkom", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "appeler", numero: n, secret: (import.meta.env.VITE_KAVKOM_SECRET as string | undefined) || "" }) });
+    const j: any = await rep.json().catch(() => ({}));
+    if (rep.ok && j.ok) window.alert("📞 Appel lancé : ton poste Kavkom sonne, décroche pour être mis en relation.");
+    else window.alert("Appel impossible : " + (j.erreur || "statut " + rep.status));
+  } catch { window.alert("Appel impossible : serveur injoignable."); }
+}
 /* Vrais <a href> : clic gauche simple = comportement normal, clic droit /
    Ctrl+clic / clic molette = « Ouvrir dans un nouvel onglet » (URL #/type/id). */
 function clicLien(ouvrir: () => void) {
@@ -3488,7 +3502,14 @@ function SyncContratsBase({ ent, contacts, onModifie, onAjoutContact }: { ent: E
   if (st === "aucun") return <span className="whitespace-nowrap text-[10px] font-bold text-slate-400" title="Aucun dossier du Sheet Base contrats ne correspond aux codes/SIREN de cette fiche (jamais de rattachement par nom).">· 🔄 aucun dossier renouvellement</span>;
   if (st === "enCours") return <span className="whitespace-nowrap text-[10px] font-bold text-slate-400">· ⏳ chargement…</span>;
   return (
-    <button onClick={() => synchroniser()} title="Charger les données de renouvellement du Sheet « Base contrats » pour cette fiche (priorités, VR, simulateur)."
+                {c.tel && (
+              <button onClick={() => appelerKavkom(c.tel || "")}
+                title="Click-to-call Kavkom : ton poste sonne, puis le contact"
+                className="rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 px-3.5 py-1.5 text-[12px] font-black text-white shadow-lg shadow-cyan-500/25 transition hover:-translate-y-px hover:shadow-cyan-500/40">
+                📞 Appeler
+              </button>
+            )}
+<button onClick={() => synchroniser()} title="Charger les données de renouvellement du Sheet « Base contrats » pour cette fiche (priorités, VR, simulateur)."
       className="shrink-0 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-black text-slate-500 hover:bg-slate-50">
       🔄 Charger renouvellements
     </button>
@@ -3700,6 +3721,13 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
         badge={<BadgeStatut statut={e.statut} onChange={(s) => onModifie({ statut: s })} />}
         boutons={
           <>
+            {e.tel && (
+              <button onClick={() => appelerKavkom(e.tel || "")}
+                title="Click-to-call Kavkom : ton poste sonne, puis le client"
+                className="rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 px-3.5 py-1.5 text-[12px] font-black text-white shadow-lg shadow-cyan-500/25 transition hover:-translate-y-px hover:shadow-cyan-500/40">
+                📞 Appeler
+              </button>
+            )}
             <button onClick={() => onOuvre({ type: "entreprise", id: e.id })}
               className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-[12px] font-bold text-slate-600 shadow-sm transition hover:-translate-y-px hover:bg-slate-50">
               ✎ Modifier
