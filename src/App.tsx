@@ -2527,8 +2527,8 @@ function Chronologie({ events, onOuvre, contacts, deals, onSupprimer, onMaj, onO
                           {tacheFaite ? "✓ Réalisée" : "○ À faire"}
                         </button>
                       ))}
-                      {ev.type === "appel" && onCreerRelance && !(ev.appelId && events.some((t) => (t as any).tacheDepuisAppel === ev.appelId)) && (
-                        <button onClick={() => onCreerRelance(ev)} title="Créer une tâche de relance suite à cet appel (si l'IA ne l'a pas déjà fait)"
+                      {ev.type === "appel" && onCreerRelance && (
+                        <button onClick={() => onCreerRelance(ev)} title="Ouvre le menu consigné depuis cet appel : relance à ta main + liaison contact/deal"
                           className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.08em] text-sky-700 transition-colors hover:bg-sky-100">🔁 Créer une relance</button>
                       )}
                       {heureAff && <span className="text-[11px] font-semibold text-slate-400">{heureAff}</span>}
@@ -3617,13 +3617,24 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
   //    et le contact de l'appel (l'IA en crée déjà une automatiquement : dans
   //    ce cas le bouton est masqué grâce à tacheDepuisAppel). ──
   const creerRelanceDepuisAppel = (a: Activite) => {
-    const j2 = new Date(Date.now() + 2 * 86400000);
-    onActivite(e!.id, {
-      date: "auj.", dateISO: dateParis(), heure: heureParis(),
-      type: "tache",
-      texte: "🔁 Relancer" + (a.numeroAppel ? " au " + a.numeroAppel : "") + " (suite à l'appel du " + (a.dateISO || a.date) + ")",
-      echeance: dateParis(j2), contactId: a.contactId, dealId: a.dealId,
-    } as Activite);
+    // Choix Corentin (08/12) : PAS de tâche imposée (ni par l'IA ni à échéance
+    // fixe) — le bouton ouvre le MENU CONSIGNÉ pré-rempli depuis l'appel :
+    // l'appel existant est « récupéré » (texte ajustable, contact, deal), la
+    // relance et son échéance restent à la main, le deal se choisit (ou se
+    // crée via +) dans le menu.
+    setCType("appel");
+    setCTexte(a.texte || ("Appel" + (a.numeroAppel ? " vers " + a.numeroAppel : "")));
+    setCDate(a.dateISO || dateParis());
+    setCCalFait(false);
+    setCCt(a.contactId || "");
+    setCDl(a.dealId || "");
+    setCAvecSuivante(true);
+    setCTypeSuivante("tache");
+    setCTexteSuivante("🔁 Relancer" + (a.numeroAppel ? " au " + a.numeroAppel : "") + " (suite à l'appel du " + (a.dateISO || a.date) + ")");
+    setCEcheanceSuivante(dateParis(new Date(Date.now() + 2 * 86400000)));
+    setCCalSuiv(false);
+    setConsignerDepuis(a);
+    setConsignerOuvert(true);
   };
   const e = etat.entreprises.find((x) => x.id === id);
   // Garde-fou : si l'entreprise a été supprimée pendant qu'on était sur sa
@@ -3698,15 +3709,28 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
   const [cTexteSuivante, setCTexteSuivante] = useState("");
   const [cEcheanceSuivante, setCEcheanceSuivante] = useState("");
   const [cCalSuiv, setCCalSuiv] = useState(false);
+  const [consignerDepuis, setConsignerDepuis] = useState<Activite | null>(null); // mode « depuis un appel » : le composer met à jour l'appel EXISTANT (contact/deal) au lieu de recréer une carte
   const CH_CONS = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[12.5px] outline-none focus:border-cyan-500";
   const fermerConsigner = () => {
     setConsignerOuvert(false);
     setCType("appel"); setCTexte(""); setCDate(dateParis()); setCCalFait(false);
     setCCt(""); setCDl(""); setCAvecSuivante(true); setCTypeSuivante("tache");
     setCTexteSuivante(""); setCEcheanceSuivante(""); setCCalSuiv(false);
+    setConsignerDepuis(null);
   };
   const validerConsigner = () => {
     if (!cTexte.trim()) return;
+    // MODE « depuis un appel » : l'appel est DÉJÀ dans la timeline — on le met
+    // à jour (texte ajusté, contact lié, deal lié) au lieu de le recréer, et
+    // la relance devient une vraie tâche datée (choix Corentin 08/12).
+    if (consignerDepuis) {
+      onMajActivite?.(consignerDepuis, { texte: cTexte.trim(), contactId: cCt || undefined, dealId: cDl || undefined });
+      if (cAvecSuivante && cTexteSuivante.trim() && cEcheanceSuivante.trim()) {
+        onActivite(e.id, { date: "auj.", dateISO: dateParis(), heure: heureParis(), texte: cTexteSuivante.trim(), type: cTypeSuivante, echeance: cEcheanceSuivante.trim(), contactId: cCt || undefined, dealId: cDl || undefined } as Activite);
+      }
+      fermerConsigner();
+      return;
+    }
     const estAuj = cDate === dateParis();
     const base = { date: estAuj ? "auj." : (cDate.slice(0, 5) || "auj."), dateISO: cDate || dateParis(), heure: heureParis(), contactId: cCt || undefined, dealId: cDl || undefined };
     // Modèle « relance renouvellement » (canvas validé) : quand une action
@@ -4054,7 +4078,7 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
                   <motion.div onClick={(ev) => ev.stopPropagation()}
                     initial={{ scale: 0.95, y: 12 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.95, y: 12, opacity: 0 }}
                     className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-xl">
-                    <div className="mb-1 text-[15px] font-black text-slate-800">➕ Consigner une activité</div>
+                    <div className="mb-1 text-[15px] font-black text-slate-800">{consignerDepuis ? "🔁 Relancer cet appel" : "➕ Consigner une activité"}</div>
                     <div className="mb-4 text-[11.5px] text-slate-400">Ce qui a été fait, relié à un contact / deal — puis l'action suivante, planifiée dans l'agenda.</div>
                     {/* Entreprise : celle de la fiche, pré-attachée (chip non modifiable). */}
                     <div className="mb-1 text-[10px] font-black uppercase tracking-wider text-slate-400">Entreprise</div>

@@ -709,7 +709,7 @@ export default async function handler(req: any, res: any) {
     if (ia.scorecard && typeof ia.scorecard === "object") { a.scorecard = ia.scorecard; modifie = true; }
     if (ia.voicemail && (a.scorecard || a.scoreIA)) { delete a.scorecard; delete a.scoreIA; modifie = true; }
     if (duration && !a.dureeAppel) { a.dureeAppel = Math.max(1, Math.round(duration / 60)) + " min"; modifie = true; }
-    const tacheCreeeFusion = creerTacheSuivante(deja.entreprise, a);
+    const tacheCreeeFusion = false; // pas de tâche auto (choix Corentin 08/12) — relance manuelle depuis la timeline
     const enrichi = appliquerExtraction(deja.entreprise, a) || gererContactExtrait(deja.entreprise, a) || modifie || tacheCreeeFusion;
     if (!enrichi) return res.status(200).json({ ok: true, note: "rien de neuf", appelId });
     let wsOk = true, wsStatut = 0;
@@ -790,15 +790,11 @@ export default async function handler(req: any, res: any) {
   let ficheModifiee = false;
   let tacheCreee = false;
   if (entreprise) {
-    tacheCreee = creerTacheSuivante(entreprise, act);
-    // ── Relance auto sur appel manqué / message vocal (pas d'analyse IA possible) ──
-    if (!tacheCreee && !transcription) {
-      const st = (String(d.status ?? "") + " " + String(d.disposition ?? "")).toLowerCase();
-      const estVocal = !!enregistrement && duration >= 3 && /voicemail|vm|repondeur|message/.test(st);
-      if (estVocal) tacheCreee = creerTacheRappelManque(entreprise, act, "message vocal laissé,");
-      else if (duration === 0) tacheCreee = creerTacheRappelManque(entreprise, act, "appel sans réponse,");
-      else if (duration < 10) tacheCreee = creerTacheRappelManque(entreprise, act, "appel très court (probablement sans réponse),");
-    }
+    // Choix Corentin (08/12) : PLUS AUCUNE tâche auto (ni IA ni rappel manqué) —
+    // la relance se crée à la main depuis le bouton « 🔁 » de la carte d'appel
+    // (menu consigné : échéance, contact, deal). La reco IA reste visible dans
+    // le résumé (« → Action recommandée : … ») à titre de suggestion.
+    tacheCreee = false;
     ficheModifiee = appliquerExtraction(entreprise, act) || gererContactExtrait(entreprise, act);
     if (ficheModifiee) console.log("Fiche enrichie automatiquement:", entreprise.nom);
   }
