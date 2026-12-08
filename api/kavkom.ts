@@ -202,6 +202,16 @@ export default async function handler(req: any, res: any) {
         }
         diag.appelsCRM = appelsCRM.slice(-15).reverse();
         if (!diag.appelsCRM.length) diag.noteCRM = "aucun appel consigné dans le CRM — passe un appel test puis reviens ici";
+        // journal des POST reçus (ligne kavkom-journal de crm_etat)
+        try {
+          const base = SUP.replace(/\/+$/, "").replace(/\/rest\/v1$/, "");
+          const h = { apikey: KEY, Authorization: "Bearer " + KEY };
+          const rj = await fetch(base + "/rest/v1/crm_etat?select=data&id=eq.kavkom-journal", { headers: h });
+          const rowsj: any[] = rj.ok ? await rj.json() : [];
+          const entrees = (rowsj[0] && rowsj[0].data && Array.isArray(rowsj[0].data.entrees)) ? rowsj[0].data.entrees : [];
+          diag.journal = entrees.slice(-10).reverse();
+          if (!diag.journal.length) diag.noteJournal = "aucun POST reçu depuis l'installation du webhook — si tu as passé un appel, Kavkom ne l'a pas encore poussé (config non sauvegardée ou case CDR décochée)";
+        } catch (e: any) { diag.noteJournal = "journal illisible: " + String(e).slice(0, 100); }
       } catch (e: any) { diag.noteCRM = "lecture CRM impossible: " + String(e).slice(0, 120); }
     } else { diag.erreur = "SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY manquantes"; }
     // ── REPLAY : ?cdr_uuid=...&replay=1 → relance le pipeline IA sur cet appel ──
@@ -221,6 +231,23 @@ export default async function handler(req: any, res: any) {
     return res.status(200).json(diag);
   }
 
+  // ── JOURNAL : trace chaque POST reçu dans la ligne « kavkom-journal » de la
+  // table crm_etat (les 50 dernières entrées) — distingue « Kavkom n'a rien
+  // envoyé » (journal vide) d'« envoi rejeté 401 » (secret) d'un bug de parsing.
+  // Écriture best-effort : si elle échoue, le traitement continue normalement. ──
+  const journaliser = async (resultat: string, note: string = ""): Promise<void> => {
+    if (!SUP || !KEY) return;
+    try {
+      const base = SUP.replace(/\/+$/, "").replace(/\/rest\/v1$/, "");
+      const h = { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" };
+      const rl = await fetch(base + "/rest/v1/crm_etat?select=data&id=eq.kavkom-journal", { headers: h });
+      const rows: any[] = rl.ok ? await rl.json() : [];
+      const ancien = (rows[0] && rows[0].data && Array.isArray(rows[0].data.entrees)) ? rows[0].data.entrees : [];
+      const entree = { ts: new Date().toISOString(), ip: String((req.headers && (req.headers["x-forwarded-for"] || req.headers["x-real-ip"])) || ""), ct: String((req.headers && req.headers["content-type"]) || ""), taille: (typeof req.body === "string" ? req.body.length : (req.body ? JSON.stringify(req.body).length : 0)), resultat, note: String(note).slice(0, 200) };
+      await fetch(base + "/rest/v1/crm_etat", { method: "POST", headers: { ...h, Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ id: "kavkom-journal", data: { entrees: [...ancien, entree].slice(-50) } }) });
+    } catch (e: any) { console.log("Journal KO:", String(e).slice(0, 120)); }
+  };
+
   // ══════════════════════════ POST : traitement webhook ══════════════════════════
   // ── Vérification du SECRET WEBHOOK : rejet immédiat 401 de tout POST sans le
   // secret attendu (header x-webhook-secret OU ?secret=XXX dans l'URL endpoint
@@ -230,6 +257,7 @@ export default async function handler(req: any, res: any) {
     const fourni = String((req.headers && req.headers["x-webhook-secret"]) || urlPost.searchParams.get("secret") || "");
     if (fourni !== SECRET_WHH) {
       console.log("POST rejeté : secret webhook invalide ou absent");
+      await journaliser("rejet-401", "secret invalide ou absent (header x-webhook-secret OU ?secret=)");
       return res.status(401).json({ ok: false, erreur: "secret webhook invalide" });
     }
   }
@@ -265,6 +293,7 @@ export default async function handler(req: any, res: any) {
   // déclenchent un traitement. ──
   if (!formulaire && !payload.replay_cdr && (EVENEMENTS_BRUIT.includes(evt) || (!d.xml_cdr_uuid && !d.cdr_uuid))) {
     console.log("Webhook ignoré (événement live sans CDR):", evt, String(d.callId || ""));
+    await journaliser("ignore-live", "evt=" + evt);
     return res.status(200).json({ ok: true, ignore: evt || "live" });
   }
 
@@ -296,6 +325,7 @@ export default async function handler(req: any, res: any) {
       const brut2 = String(formulaire.transcription_data || "").trim();
       if (brut2.length > 20) transcription = brut2.slice(0, 60000); // repli : valeur texte directe
     }
+    await journaliser("transcription", appelId + " (" + transcription.length + " car.)");
     if (!transcription) { console.log("Transcription vide pour", appelId); return res.status(200).json({ ok: true, ignore: "transcription vide" }); }
   } else {
     // ── CDR JSON (fin d'appel) : tous les champs directement dans le webhook ──
@@ -304,6 +334,7 @@ export default async function handler(req: any, res: any) {
     duration = Number(d.billsec ?? d.duration ?? 0) || 0; // secondes
     enregistrement = String(d.recording_url ?? d.record_url ?? ""); // URL de l'audio (pas le fichier)
     console.log("CDR Kavkom:", JSON.stringify({ appelId, direction: d.direction, status: d.status, caller, receiver, duration, enregistrement: !!enregistrement }));
+    await journaliser("cdr", "dir=" + String(d.direction) + " caller=" + caller + " receiver=" + receiver + " dur=" + duration + " status=" + String(d.status));
   }
 
   // ── REPLAY (?replay_cdr) : recharge la transcription stockée dans le CRM pour
