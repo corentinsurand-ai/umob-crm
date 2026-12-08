@@ -56,14 +56,18 @@ function baseRest(sup: string): string {
   return sup.replace(/\/+$/, "").replace(/\/rest\/v1$/, "");
 }
 
-/** Lit main + tous les shards et renvoie l'état fusionné (dédupliqué par id). */
+/** Lit main + tous les shards et renvoie l'état fusionné (dédupliqué par id).
+ * ⚠️ 08/12 : un SELECT unique (main + tous les shards) explosait le
+ * statement_timeout Supabase (erreur 57014) dès que l'état a grossi
+ * (~14 700 entreprises). On lit main d'abord, puis les shards PAR PETITS LOTS
+ * (5 par requête) : chaque instruction reste petite, donc sous le timeout. */
 export async function lireEtat(sup: string, cle: string): Promise<{ etat: any; maj: string | null; nbShards: number }> {
   const base = baseRest(sup);
   const h = { apikey: cle, Authorization: `Bearer ${cle}`, "Content-Type": "application/json" };
-  const r = await fetch(base + "/rest/v1/crm_etat?select=id,data,maj&or=(id.eq.main,id.like.ent-%25)", { headers: h });
-  if (!r.ok) throw new Error("lecture crm_etat " + r.status + " " + (await r.text()).slice(0, 200));
-  const rows: any[] = await r.json();
-  const main = rows.find((x) => x.id === "main") || rows[0];
+  const rm = await fetch(base + "/rest/v1/crm_etat?id=eq.main&select=id,data,maj", { headers: h });
+  if (!rm.ok) throw new Error("lecture crm_etat " + rm.status + " " + (await rm.text()).slice(0, 200));
+  const mainRows: any[] = await rm.json();
+  const main = mainRows.find((x) => x.id === "main") || mainRows[0];
   if (!main || !main.data) throw new Error("ligne main introuvable");
   const etat: any = main.data;
   const vus = new Set<string>();
@@ -72,10 +76,19 @@ export async function lireEtat(sup: string, cle: string): Promise<{ etat: any; m
     for (const e of liste || []) if (e && e.id && !vus.has(e.id)) { vus.add(e.id); ents.push(e); }
   };
   ajouter(Array.isArray(etat.entreprises) ? etat.entreprises : []);
-  const shards = rows.filter((x) => x.id !== "main" && String(x.id).startsWith("ent-")).sort((a, b) => String(a.id).localeCompare(String(b.id)));
-  for (const s of shards) ajouter((s.data || {}).entreprises);
+  const rl = await fetch(base + "/rest/v1/crm_etat?select=id&id=like.ent-%25&order=id", { headers: h });
+  if (!rl.ok) throw new Error("liste shards " + rl.status + " " + (await rl.text()).slice(0, 200));
+  const ids: string[] = (await rl.json()).map((x: any) => String(x.id)).sort();
+  for (let i = 0; i < ids.length; i += 5) {
+    const lot = ids.slice(i, i + 5);
+    const rb = await fetch(base + "/rest/v1/crm_etat?select=id,data&id=in.(\"" + lot.join("\",\"") + "\")", { headers: h });
+    if (!rb.ok) throw new Error("lecture shards lot " + i + " " + rb.status + " " + (await rb.text()).slice(0, 200));
+    const rows: any[] = await rb.json();
+    rows.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    for (const s of rows) ajouter((s.data || {}).entreprises);
+  }
   etat.entreprises = ents;
-  return { etat, maj: main.maj || null, nbShards: shards.length };
+  return { etat, maj: main.maj || null, nbShards: ids.length };
 }
 
 /** Écrit l'état en shards : PATCH de main (petit) + upsert de chaque shard + ménage. */
@@ -433,7 +446,10 @@ export default async function handler(req: any, res: any) {
   // ── Lecture de l'état du CRM (service role : contourne la RLS, côté serveur uniquement) ──
   const sbH: any = { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" };
   let etat: any = null;
-  try { etat = (await lireEtat(SUP, KEY)).etat; }
+  try {
+    try { etat = (await lireEtat(SUP, KEY)).etat; }
+    catch (e1: any) { console.log("lecture crm_etat tentative 2:", String(e1).slice(0, 150)); etat = (await lireEtat(SUP, KEY)).etat; }
+  }
   catch (e: any) { await journaliser("erreur-lecture", String(e).slice(0, 150)); return res.status(500).json({ ok: false, erreur: "supabase_lecture", detail: String(e).slice(0, 200) }); }
   if (!etat) return res.status(200).json({ ok: true, note: "base CRM vide, appel ignoré" });
 
