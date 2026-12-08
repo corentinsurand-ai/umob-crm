@@ -200,6 +200,22 @@ export default async function handler(req: any, res: any) {
   };
 
   if (req.method === "GET") {
+    // ── MODE LÉGER (?journal=1) : lit UNIQUEMENT la ligne kavkom-journal, sans
+    // scanner tout l'état (~15 Mo de shards). Indispensable quand la base est
+    // lente/saturée et que le diag complet time out. ──
+    try {
+      const urlJ = new URL(req.url || "/", "http://localhost");
+      if (urlJ.searchParams.get("journal")) {
+        const j: any = { ok: true, service: "kavkom-journal" };
+        const baseJ = SUP.replace(/\/+$/, "").replace(/\/rest\/v1$/, "");
+        const hJ = { apikey: KEY, Authorization: "Bearer " + KEY };
+        const rj = await fetch(baseJ + "/rest/v1/crm_etat?select=data&id=eq.kavkom-journal", { headers: hJ });
+        const rowsj: any[] = rj.ok ? await rj.json() : [];
+        const entrees = (rowsj[0] && rowsj[0].data && Array.isArray(rowsj[0].data.entrees)) ? rowsj[0].data.entrees : [];
+        j.journal = entrees.slice(-30).reverse();
+        return res.status(200).json(j);
+      }
+    } catch (e: any) { return res.status(200).json({ ok: false, erreur: String(e).slice(0, 200) }); }
     // ── DIAGNOSTIC : variables + appels déjà consignés dans le CRM (replay) ──
     const diag: any = { ok: true, service: "kavkom-webhook-diag", variables: {
       SUPABASE_URL: !!SUP, SUPABASE_SERVICE_ROLE_KEY: !!KEY, MISTRAL_API_KEY: !!MIST,
