@@ -276,9 +276,15 @@ export default async function handler(req: any, res: any) {
       const TOKEN_KAV = env.KAVKOM_API_TOKEN || "";
       const DOMAIN_KAV = env.KAVKOM_DOMAIN_UUID || "e21adfda-2b4b-498c-9be1-17285faf95a2";
       const EXT_SRC = env.KAVKOM_SRC_EXT || "901";
-      const secretRecu = String(req.query.secret || bodyAppel.secret || (req.headers && req.headers["x-webhook-secret"]) || "");
+      // Secret PUBLIC DÉDIÉ au click-to-call (KAVKOM_CALL_SECRET, publié côté
+      // navigateur via VITE_KAVKOM_CALL_SECRET) : différent du secret du webhook
+      // (KAVKOM_WEBHOOK_SECRET) qui doit rester PRIVÉ — une valeur VITE_ est
+      // lisible dans le bundle navigateur, elle ne peut donc PAS protéger le webhook.
+      const SECRET_C2C = env.KAVKOM_CALL_SECRET || "";
+      const secretRecu = String(req.query.secret || bodyAppel.secret || "");
       if (!TOKEN_KAV) return res.status(500).json({ ok: false, erreur: "KAVKOM_API_TOKEN manquant côté Vercel (crée un token dans Kavkom : Paramètres API)" });
-      if (secretRecu !== SECRET_WHH) return res.status(401).json({ ok: false, erreur: "secret invalide" });
+      if (!SECRET_C2C) return res.status(500).json({ ok: false, erreur: "KAVKOM_CALL_SECRET manquant côté Vercel (même valeur que VITE_KAVKOM_CALL_SECRET)" });
+      if (secretRecu !== SECRET_C2C) return res.status(401).json({ ok: false, erreur: "secret invalide" });
       try {
         const rep = await fetch("https://api.kavkom.com/api/pbx/v1/active_call/call", {
           method: "POST",
