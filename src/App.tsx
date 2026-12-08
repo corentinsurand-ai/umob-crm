@@ -141,7 +141,12 @@ const normeTelRecherche = (t: string): string => {
 // (évite les faux positifs sur une requête textuelle comme « pizza »).
 const telCorrespond = (q: string, tel: string): boolean => {
   const qd = normeTelRecherche(q);
-  if (qd.length < 2) return false;
+  // ⚠️ 08/12 : seuil relevé de 2 → 4 chiffres. Une requête TEXTE avec 2-3
+  // chiffres (ex. « MB30 ») déclenchait une recherche téléphonique sur « 30 » :
+  // presque tous les numéros français contiennent « 30 » quelque part → le volet
+  // se remplissait de matchs téléphone et la vraie fiche (match texte) ne
+  // passait jamais dans le slice des 6 premiers résultats.
+  if (qd.length < 4) return false;
   const nt = normeTelRecherche(tel);
   // Recherche directe, puis variante internationale : taper « +33 6 12 45 »
   // (préfixe 33 PARTIEL) doit retrouver « 06 12 45 78 90 » comme le ferait
@@ -3502,7 +3507,11 @@ function VoletRecherche({ q, etat, onOuvre }: { q: string; etat: Etat; onOuvre: 
     const mTxt = (x?: string) => !!t && normeRecherche(x).includes(t);
     const mTel = (x?: string) => telCorrespond(q, x || "");
     const entParId = new Map(etat.entreprises.map((e) => [e.id, e] as [string, Entreprise]));
-    const rEnt = etat.entreprises.filter((e) => mTxt(e.nom) || mTxt(e.nomCommercial) || mTxt(e.ville) || mTel(e.tel)).slice(0, 6);
+    // Matchs TEXTE d'abord, matchs téléphone ensuite : les résultats textuels
+    // ne doivent jamais être évincés du volet par une foule de matchs téléphone.
+    const entTexte = etat.entreprises.filter((e) => mTxt(e.nom) || mTxt(e.nomCommercial) || mTxt(e.ville));
+    const entTel = etat.entreprises.filter((e) => !(mTxt(e.nom) || mTxt(e.nomCommercial) || mTxt(e.ville)) && mTel(e.tel));
+    const rEnt = [...entTexte, ...entTel].slice(0, 6);
     const rCt = etat.contacts.filter((c) => mTxt(c.prenom + " " + c.nom) || mTxt(c.nom) || mTel(c.tel) || mTxt(c.email)).slice(0, 5);
     const rDv: { dv: DevisArchive; entId: string; entNom: string }[] = [];
     etat.entreprises.forEach((e) => (e.devisHistorique ?? []).forEach((dv) => {
