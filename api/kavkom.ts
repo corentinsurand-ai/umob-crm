@@ -214,6 +214,22 @@ export default async function handler(req: any, res: any) {
           }
         }
         diag.appelsCRM = appelsCRM.slice(-15).reverse();
+        // ── Recherche d'entreprise côté serveur (?cherche=…&secret=…) : scan
+        // nom + nom commercial + tel des ~14 700 fiches pour vérifier ce qui est
+        // RÉELLEMENT en base (utile quand une fiche créée disparaît du CRM). ──
+        const qch = String(req.query.cherche || "").trim().toLowerCase();
+        if (qch) {
+          const qd = qch.replace(/\D/g, "");
+          const trouve: any[] = [];
+          for (const e of etatC.entreprises || []) {
+            const champs = [e.nom, e.nomCommercial, e.ville].map((x: any) => String(x || "").toLowerCase());
+            const tel = String(e.tel || "").replace(/\D/g, "");
+            if (champs.some((c: string) => c.includes(qch)) || (qd.length >= 3 && tel.includes(qd))) {
+              trouve.push({ id: e.id, nom: e.nom, nomCommercial: e.nomCommercial || null, ville: e.ville || null, tel: e.tel || null, statut: e.statut || null, nbActivites: (e.activites || []).length, maj: e.maj || null });
+            }
+          }
+          diag.recherche = { q: qch, nb: trouve.length, fiches: trouve.slice(0, 20) };
+        }
         if (!diag.appelsCRM.length) diag.noteCRM = "aucun appel consigné dans le CRM — passe un appel test puis reviens ici";
         // journal des POST reçus (ligne kavkom-journal de crm_etat)
         try {
