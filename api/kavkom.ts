@@ -264,6 +264,34 @@ export default async function handler(req: any, res: any) {
     return res.status(200).json(diag);
   }
 
+  // ── CLICK-TO-CALL (« 📞 Appeler » du CRM) : POST JSON { action:"appeler",
+  // numero, secret } ou GET ?appeler=NUMERO&secret=… . Le jeton API Kavkom reste
+  // STRICTEMENT côté serveur (jamais exposé au navigateur, cf. doc Kavkom).
+  // Le PBX fait sonner l'extension source (901), puis met en relation avec le
+  // numéro appelé — l'appel est enregistré et suit le pipeline webhook normal. ──
+  {
+    const bodyAppel: any = (req.body && typeof req.body === "object") ? req.body : {};
+    const numero = String(bodyAppel.action === "appeler" ? (bodyAppel.numero || "") : (req.query.appeler || "")).replace(/\D/g, "");
+    if (numero) {
+      const TOKEN_KAV = env.KAVKOM_API_TOKEN || "";
+      const DOMAIN_KAV = env.KAVKOM_DOMAIN_UUID || "e21adfda-2b4b-498c-9be1-17285faf95a2";
+      const EXT_SRC = env.KAVKOM_SRC_EXT || "901";
+      const secretRecu = String(req.query.secret || bodyAppel.secret || (req.headers && req.headers["x-webhook-secret"]) || "");
+      if (!TOKEN_KAV) return res.status(500).json({ ok: false, erreur: "KAVKOM_API_TOKEN manquant côté Vercel (crée un token dans Kavkom : Paramètres API)" });
+      if (secretRecu !== SECRET_WHH) return res.status(401).json({ ok: false, erreur: "secret invalide" });
+      try {
+        const rep = await fetch("https://api.kavkom.com/api/pbx/v1/active_call/call", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json", "X-API-TOKEN": TOKEN_KAV },
+          body: JSON.stringify({ domain_uuid: DOMAIN_KAV, src: EXT_SRC, destination: numero, auto_answer: "false" }),
+        });
+        const jk: any = await rep.json().catch(() => ({}));
+        if (rep.ok && jk.success !== false) return res.status(200).json({ ok: true, call_uuid: jk.call_uuid || null, src: EXT_SRC, destination: numero });
+        return res.status(502).json({ ok: false, erreur: "Kavkom " + rep.status + " : " + String(jk.message || "").slice(0, 200) });
+      } catch (e: any) { return res.status(500).json({ ok: false, erreur: String(e).slice(0, 200) }); }
+    }
+  }
+
   // ── JOURNAL : trace chaque POST reçu dans la ligne « kavkom-journal » de la
   // table crm_etat (les 50 dernières entrées) — distingue « Kavkom n'a rien
   // envoyé » (journal vide) d'« envoi rejeté 401 » (secret) d'un bug de parsing.
