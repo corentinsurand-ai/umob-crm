@@ -154,6 +154,14 @@ const telCorrespond = (q: string, tel: string): boolean => {
 // sans accents ni ponctuation (sert à reconnaître une suggestion déjà CLIENTE
 // en base sous un autre nom légal).
 const norme = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+// Recherche « tolérante » (loupe globale + liste Entreprises) : insensible aux
+// accents, à la ponctuation, aux espaces multiples et aux caractères INVISIBLES
+// (zéro largeur, insécable), ET à la confusion O ↔ zéro (MB3O retrouve MB30).
+// Les deux côtés (requête tapée et champs de la fiche) sont normalisés pareil.
+const normeRecherche = (s: string): string =>
+  (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[\u200b\u200c\u200d\ufeff]/g, "").replace(/[\u00a0\u202f]/g, " ").replace(/\s+/g, " ")
+    .replace(/o/g, "0");
 // Clé de regroupement « mots du nom dans le désordre » : « CHEIK NAZAR » et
 // « NAZAR CHEIK » ont la même clé (détecte les doublons nom/prénom inversés).
 const cleNomGroupe = (s: string) => (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9]+/).filter(Boolean).sort().join(" ");
@@ -3490,8 +3498,8 @@ function SyncContratsBase({ ent, contacts, onModifie, onAjoutContact }: { ent: E
 //    d'activités (≥ 2 caractères). ──
 function VoletRecherche({ q, etat, onOuvre }: { q: string; etat: Etat; onOuvre: (c: Cible) => void }) {
   const res = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    const mTxt = (x?: string) => !!t && (x || "").toLowerCase().includes(t);
+    const t = normeRecherche(q).trim();
+    const mTxt = (x?: string) => !!t && normeRecherche(x).includes(t);
     const mTel = (x?: string) => telCorrespond(q, x || "");
     const entParId = new Map(etat.entreprises.map((e) => [e.id, e] as [string, Entreprise]));
     const rEnt = etat.entreprises.filter((e) => mTxt(e.nom) || mTxt(e.nomCommercial) || mTxt(e.ville) || mTel(e.tel)).slice(0, 6);
@@ -4820,9 +4828,9 @@ function VueAgenda({ etat, onOuvre, onAjouter, onMajActivite, monEmail }: { etat
   // Entreprise choisie (pour l'affichage en « chip ») + résultats de recherche
   // (nom, enseigne, ville — et TÉLÉPHONE en saisie souple).
   const entChoisie = etat.entreprises.find((x) => x.id === entId);
-  const qEnt = rechercheEnt.toLowerCase().trim();
+  const qEnt = normeRecherche(rechercheEnt).trim();
   const resultatsEnt = etat.entreprises.filter((x) => !qEnt
-    || [x.nom, x.nomCommercial, x.ville].join(" ").toLowerCase().includes(qEnt)
+    || normeRecherche([x.nom, x.nomCommercial, x.ville].join(" ")).includes(qEnt)
     || telCorrespond(qEnt, x.tel));
   const fermerForm = () => {
     setFormOuvert(false); setEntId(""); setCtId(""); setDlId("");
