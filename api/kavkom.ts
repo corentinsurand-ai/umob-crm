@@ -511,7 +511,18 @@ export default async function handler(req: any, res: any) {
       const t: string = (jm.choices && jm.choices[0] && jm.choices[0].message && jm.choices[0].message.content) || "";
       const m2 = t.match(/\{[\s\S]*\}/);
       if (!m2) return { erreur: "pas de JSON : " + t.slice(0, 150) };
-      try { return JSON.parse(m2[0]); } catch (e: any) { return { erreur: "JSON illisible : " + t.slice(0, 150) }; }
+      try {
+        const j: any = JSON.parse(m2[0]);
+        // Mistral emballe parfois sa réponse dans une clé de trop (ex. vu en prod :
+        // {"PERSPECTIVE":{"resume":"…","sentiment":…}}) → resume introuvable au 1er
+        // niveau. Si « resume » est absent mais qu'une unique clé contient un
+        // objet, on déballe l'enveloppe.
+        if (!j.resume && !j.erreur && j && typeof j === "object") {
+          const cles = Object.keys(j).filter((k) => j[k] && typeof j[k] === "object");
+          if (cles.length === 1) return j[cles[0]];
+        }
+        return j;
+      } catch (e: any) { return { erreur: "JSON illisible : " + t.slice(0, 150) }; }
     };
     try {
       ia = await analyser();
