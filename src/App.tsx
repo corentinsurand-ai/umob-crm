@@ -2430,7 +2430,7 @@ const triRecentes = (a: Activite, b: Activite) =>
 // Timeline d'activités des fiches. Chaque event peut être :
 //  - une activité de la fiche elle-même (note, appel… sans deal rattaché)
 //  - une activité d'un deal associé (porte une référence `deal` → lien cliquable)
-function Chronologie({ events, onOuvre, contacts, deals, onSupprimer, onMaj, onOuvrirTache }: { events: (Activite & { deal?: Deal })[]; onOuvre: (c: Cible) => void; contacts?: Contact[]; deals?: Deal[]; onSupprimer?: (ev: Activite & { deal?: Deal }) => void; onMaj?: (ev: Activite & { deal?: Deal }, patch: Partial<Activite>) => void; onOuvrirTache?: (ev: Activite & { deal?: Deal }) => void }) {
+function Chronologie({ events, onOuvre, contacts, deals, onSupprimer, onMaj, onOuvrirTache, onCreerRelance }: { events: (Activite & { deal?: Deal })[]; onOuvre: (c: Cible) => void; contacts?: Contact[]; deals?: Deal[]; onSupprimer?: (ev: Activite & { deal?: Deal }) => void; onMaj?: (ev: Activite & { deal?: Deal }, patch: Partial<Activite>) => void; onOuvrirTache?: (ev: Activite & { deal?: Deal }) => void; onCreerRelance?: (ev: Activite & { deal?: Deal }) => void }) {
   const [regenResume, setRegenResume] = useState<{ i: number; enCours: boolean; erreur: string }>({ i: -1, enCours: false, erreur: "" });
   const [edition, setEdition] = useState<{ i: number; texte: string; dateISO: string } | null>(null);
   // Panneau IA des appels : repliable (ouvert par défaut).
@@ -2527,6 +2527,10 @@ function Chronologie({ events, onOuvre, contacts, deals, onSupprimer, onMaj, onO
                           {tacheFaite ? "✓ Réalisée" : "○ À faire"}
                         </button>
                       ))}
+                      {ev.type === "appel" && onCreerRelance && !(ev.appelId && events.some((t) => (t as any).tacheDepuisAppel === ev.appelId)) && (
+                        <button onClick={() => onCreerRelance(ev)} title="Créer une tâche de relance suite à cet appel (si l'IA ne l'a pas déjà fait)"
+                          className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.08em] text-sky-700 transition-colors hover:bg-sky-100">🔁 Créer une relance</button>
+                      )}
                       {heureAff && <span className="text-[11px] font-semibold text-slate-400">{heureAff}</span>}
                       {!!ev.auteur && (
                         <span className="inline-flex items-center gap-1" title={ev.auteur}>
@@ -3608,6 +3612,19 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
   // ── Panneau « tâche » ouvert depuis la timeline (MÊME modale que l'agenda) :
   //    l'activité cliquée via un badge « À faire / Réalisée ». ──
   const [tachePanel, setTachePanel] = useState<Activite | null>(null);
+  // ── Bouton « 🔁 Créer une relance » sur les cartes d'appel de la timeline :
+  //    1 clic crée une tâche de relance à J+2, préremplie avec le numéro appelé
+  //    et le contact de l'appel (l'IA en crée déjà une automatiquement : dans
+  //    ce cas le bouton est masqué grâce à tacheDepuisAppel). ──
+  const creerRelanceDepuisAppel = (a: Activite) => {
+    const j2 = new Date(Date.now() + 2 * 86400000);
+    onActivite(e!.id, {
+      date: "auj.", dateISO: dateParis(), heure: heureParis(),
+      type: "tache",
+      texte: "🔁 Relancer" + (a.numeroAppel ? " au " + a.numeroAppel : "") + " (suite à l'appel du " + (a.dateISO || a.date) + ")",
+      echeance: dateParis(j2), contactId: a.contactId, dealId: a.dealId,
+    } as Activite);
+  };
   const e = etat.entreprises.find((x) => x.id === id);
   // Garde-fou : si l'entreprise a été supprimée pendant qu'on était sur sa
   // fiche, on n'affiche que le bouton retour (évite un écran blanc cassé).
@@ -4002,7 +4019,7 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
             </div>
             <ComposerActivites onAjouter={ajouterActivite} contacts={contacts} deals={deals} onOuvrirDevis={onOuvrirDevis} />
             <div className="mt-3 rounded-xl bg-slate-50/70 p-2.5">
-              <Chronologie events={events} onOuvre={onOuvre} contacts={contacts} deals={deals} onSupprimer={onSupprimerActivite} onMaj={onMajActivite} onOuvrirTache={setTachePanel} />
+              <Chronologie events={events} onOuvre={onOuvre} contacts={contacts} deals={deals} onSupprimer={onSupprimerActivite} onMaj={onMajActivite} onOuvrirTache={setTachePanel} onCreerRelance={creerRelanceDepuisAppel} />
             </div>
             {/* Panneau « tâche » de la timeline : MÊME modale que l'agenda,
                 ouverte par les badges « À faire / Réalisée ». */}
