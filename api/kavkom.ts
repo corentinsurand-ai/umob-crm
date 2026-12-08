@@ -80,11 +80,16 @@ export async function lireEtat(sup: string, cle: string): Promise<{ etat: any; m
   const rl = await fetch(base + "/rest/v1/crm_etat?select=id&id=like.ent-%25&order=id", { headers: h });
   if (!rl.ok) throw new Error("liste shards " + rl.status + " " + (await rl.text()).slice(0, 200));
   const ids: string[] = (await rl.json()).map((x: any) => String(x.id)).sort();
-  for (let i = 0; i < ids.length; i += 5) {
-    const lot = ids.slice(i, i + 5);
+  // lots en PARALLÈLE (8 par 8) : la lecture séquentielle prenait des minutes
+  // quand Supabase était chargé → timeouts des fonctions Vercel en cascade.
+  const lots: string[][] = [];
+  for (let i = 0; i < ids.length; i += 8) lots.push(ids.slice(i, i + 8));
+  const reponses = await Promise.all(lots.map(async (lot) => {
     const rb = await fetch(base + "/rest/v1/crm_etat?select=id,data&id=in.(\"" + lot.join("\",\"") + "\")", { headers: h });
-    if (!rb.ok) throw new Error("lecture shards lot " + i + " " + rb.status + " " + (await rb.text()).slice(0, 200));
-    const rows: any[] = await rb.json();
+    if (!rb.ok) throw new Error("lecture shards lot " + lot[0] + " " + rb.status + " " + (await rb.text()).slice(0, 200));
+    return (await rb.json()) as any[];
+  }));
+  for (const rows of reponses) {
     rows.sort((a, b) => String(a.id).localeCompare(String(b.id)));
     for (const s of rows) ajouter((s.data || {}).entreprises);
   }
@@ -103,12 +108,21 @@ export async function ecrireEtat(sup: string, cle: string, etat: any): Promise<{
     body: JSON.stringify({ data: baseData, maj }),
   });
   if (!r.ok) throw new Error("ecriture main " + r.status + " " + (await r.text()).slice(0, 200));
-  for (const s of shards) {
-    const rr = await fetch(base + "/rest/v1/crm_etat", {
-      method: "POST", headers: { ...h, Prefer: "resolution=merge-duplicates,return=minimal" },
-      body: JSON.stringify({ id: s.id, data: s.data, maj }),
-    });
-    if (!rr.ok) throw new Error("ecriture shard " + s.id + " " + rr.status + " " + (await rr.text()).slice(0, 200));
+  // shards en PARALLÈLE (5 par 5) : l'écriture séquentielle de ~40 shards
+  // faisait dépasser la durée max de la fonction Vercel → résumé perdu juste
+  // avant l'enregistrement.
+  const lotsS: typeof shards[] = [];
+  for (let i = 0; i < shards.length; i += 5) lotsS.push(shards.slice(i, i + 5));
+  for (const lot of lotsS) {
+    const echecs: string[] = [];
+    await Promise.all(lot.map(async (s) => {
+      const rr = await fetch(base + "/rest/v1/crm_etat", {
+        method: "POST", headers: { ...h, Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({ id: s.id, data: s.data, maj }),
+      });
+      if (!rr.ok) echecs.push(s.id + " HTTP " + rr.status + " " + (await rr.text()).slice(0, 100));
+    }));
+    if (echecs.length) throw new Error("ecriture shards " + echecs.join(" | ").slice(0, 200));
   }
   const rl = await fetch(base + "/rest/v1/crm_etat?select=id&id=like.ent-%25", { headers: h });
   const exist: any[] = rl.ok ? await rl.json() : [];
@@ -476,9 +490,11 @@ export default async function handler(req: any, res: any) {
 
   // ── REPLAY (?replay_cdr) : recharge la transcription stockée dans le CRM pour
   // relancer l'analyse IA (utile si Mistral était tombé au 1er passage). ──
+  let etatPrecharge: any = null; // replay : évite de relire TOUT l'état une 2e fois (timeouts Vercel)
   if (payload.replay_cdr) {
     try {
       const st = await lireEtat(SUP, KEY);
+      etatPrecharge = st.etat;
       let tr = "";
       for (const e of st.etat.entreprises || []) {
         const a = (e.activites || []).find((x: any) => x.appelId === String(payload.replay_cdr));
@@ -545,7 +561,7 @@ export default async function handler(req: any, res: any) {
   const sbH: any = { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" };
   let etat: any = null;
   try {
-    try { etat = (await lireEtat(SUP, KEY)).etat; }
+    try { etat = etatPrecharge || (await lireEtat(SUP, KEY)).etat; }
     catch (e1: any) { console.log("lecture crm_etat tentative 2:", String(e1).slice(0, 150)); etat = (await lireEtat(SUP, KEY)).etat; }
   }
   catch (e: any) { await journaliser("erreur-lecture", String(e).slice(0, 150)); return res.status(500).json({ ok: false, erreur: "supabase_lecture", detail: String(e).slice(0, 200) }); }
