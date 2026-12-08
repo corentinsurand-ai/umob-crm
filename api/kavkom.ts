@@ -33,7 +33,8 @@
 // le statement_timeout de Postgres (erreur 57014) ; des écritures de ~1 Mo
 // passent en quelques centaines de ms.
 
-const SHARD_TAILLE = 1_000_000;
+// ⚠️ DOIT RESTER IDENTIQUE à TAILLE_SHARD de src/lib/supabase.ts (même découpe).
+const SHARD_TAILLE = 400_000; // 08/12 : 1 Mo dépassait le statement_timeout en écriture
 
 export function decouperShards(etat: any): { base: any; shards: { id: string; data: any }[] } {
   const ents: any[] = Array.isArray(etat?.entreprises) ? etat.entreprises : [];
