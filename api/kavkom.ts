@@ -597,6 +597,30 @@ export default async function handler(req: any, res: any) {
     return true;
   };
 
+  // ── Appel manqué / message vocal : la relance IA dépend d'une transcription
+  // de CONVERSATION. Si personne n'a décroché (duration 0) ou si seul un
+  // message vocal court a été laissé (transcription vide), aucune tâche ne
+  // serait créée — c'est pourtant LE cas où il faut rappeler. On crée donc
+  // automatiquement une tâche « 🔁 Rappeler » à J+1, avec le même anti-doublon
+  // (tacheDepuisAppel) : si l'IA en crée une plus tard via la transcription,
+  // elle ne doublera pas. ──
+  const creerTacheRappelManque = (ent: any, a: any, motif: string): boolean => {
+    if (!ent) return false;
+    if ((ent.activites || []).some((x: any) => x.tacheDepuisAppel === appelId)) return false;
+    const q3 = (x: number) => (x < 10 ? "0" : "") + x;
+    const ech = new Date(Date.now() + 86400000); // rappel à J+1 : un message vocal se rappelle vite
+    const echP = ech.toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" }).split("-").map(Number);
+    const tache: any = {
+      date: "auj.", dateISO: a.dateISO, heure: a.heure, type: "tache",
+      echeance: q3(echP[2]) + "/" + q3(echP[1]) + "/" + echP[0],
+      texte: "🔁 Rappeler " + (a.numeroAppel || "le client") + " (" + motif + " le " + a.dateISO + " à " + a.heure + ")",
+      tacheDepuisAppel: appelId,
+    };
+    if (a.contactId) tache.contactId = a.contactId;
+    ent.activites = [tache, ...(ent.activites || [])];
+    return true;
+  };
+
   // ── L'appel est-il déjà consigné ? Oui → FUSION de l'enrichissement tardif ──
   let deja: any = null;
   for (const e of etat.entreprises || []) {
@@ -674,7 +698,7 @@ export default async function handler(req: any, res: any) {
   const numAffiche = formaterTelFr(numeroClient);
   const act: any = {
     date, dateISO, heure: heureTxt, type: "appel", appelId,
-    texte: "📞 Appel " + sens + (numeroClient ? (entrant ? " de " : " vers ") + numAffiche : "") + (dureeTxt ? " · " + dureeTxt : "") + (transcription ? "" : " (transcription en attente)"),
+    texte: "📞 Appel " + sens + (numeroClient ? (entrant ? " de " : " vers ") + numAffiche : "") + (dureeTxt ? " · " + dureeTxt : "") + (duration === 0 ? " · appel sans réponse" : "") + (transcription ? "" : " (transcription en attente)"),
     numeroAppel: formaterTelFr(numeroClient), directionAppel: sens, dureeAppel: dureeTxt,
   };
   if (contactId) act.contactId = contactId;
@@ -706,6 +730,14 @@ export default async function handler(req: any, res: any) {
   let tacheCreee = false;
   if (entreprise) {
     tacheCreee = creerTacheSuivante(entreprise, act);
+    // ── Relance auto sur appel manqué / message vocal (pas d'analyse IA possible) ──
+    if (!tacheCreee && !transcription) {
+      const st = (String(d.status ?? "") + " " + String(d.disposition ?? "")).toLowerCase();
+      const estVocal = !!enregistrement && duration >= 3 && /voicemail|vm|repondeur|message/.test(st);
+      if (estVocal) tacheCreee = creerTacheRappelManque(entreprise, act, "message vocal laissé,");
+      else if (duration === 0) tacheCreee = creerTacheRappelManque(entreprise, act, "appel sans réponse,");
+      else if (duration < 10) tacheCreee = creerTacheRappelManque(entreprise, act, "appel très court (probablement sans réponse),");
+    }
     ficheModifiee = appliquerExtraction(entreprise, act) || gererContactExtrait(entreprise, act);
     if (ficheModifiee) console.log("Fiche enrichie automatiquement:", entreprise.nom);
   }
