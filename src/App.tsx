@@ -3505,14 +3505,7 @@ function SyncContratsBase({ ent, contacts, onModifie, onAjoutContact }: { ent: E
   if (st === "aucun") return <span className="whitespace-nowrap text-[10px] font-bold text-slate-400" title="Aucun dossier du Sheet Base contrats ne correspond aux codes/SIREN de cette fiche (jamais de rattachement par nom).">· 🔄 aucun dossier renouvellement</span>;
   if (st === "enCours") return <span className="whitespace-nowrap text-[10px] font-bold text-slate-400">· ⏳ chargement…</span>;
   return (
-                {c.tel && (
-              <button onClick={() => appelerKavkom(c.tel || "")}
-                title="Click-to-call Kavkom : ton poste sonne, puis le contact"
-                className="rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 px-3.5 py-1.5 text-[12px] font-black text-white shadow-lg shadow-cyan-500/25 transition hover:-translate-y-px hover:shadow-cyan-500/40">
-                📞 Appeler
-              </button>
-            )}
-<button onClick={() => synchroniser()} title="Charger les données de renouvellement du Sheet « Base contrats » pour cette fiche (priorités, VR, simulateur)."
+    <button onClick={() => synchroniser()} title="Charger les données de renouvellement du Sheet « Base contrats » pour cette fiche (priorités, VR, simulateur)."
       className="shrink-0 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-black text-slate-500 hover:bg-slate-50">
       🔄 Charger renouvellements
     </button>
@@ -4324,6 +4317,13 @@ function FicheContact({ etat, id, onRetour, onOuvre, onOuvreFiche, onModifie }: 
         sous={[c.role, entreprises.map((x) => x.nom).join(", "), c.email, c.tel].filter(Boolean).join("  ·  ")}
         boutons={
           <>
+            {c.tel && (
+              <button onClick={() => appelerKavkom(c.tel || "")}
+                title="Click-to-call Kavkom : ton poste sonne, puis le contact"
+                className="rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 px-3.5 py-1.5 text-[12px] font-black text-white shadow-lg shadow-cyan-500/25 transition hover:-translate-y-px hover:shadow-cyan-500/40">
+                📞 Appeler
+              </button>
+            )}
             <button onClick={() => onOuvre({ type: "contact", id: c.id })}
               className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-[12px] font-bold text-slate-600 shadow-sm transition hover:-translate-y-px hover:bg-slate-50">
               ✎ Modifier
