@@ -7684,7 +7684,8 @@ function VueRenouvellements({ etat, onOuvreFiche, onAjouter, onResync, majEtat }
             <div className="mb-1 flex items-center justify-between">
               <span className="text-[9.5px] font-black uppercase tracking-wider text-slate-400">{label}</span>
               <span className="flex items-center gap-1">
-                <button className="text-[10px] font-black text-cyan-700 hover:underline" onClick={() => { const o: Record<string, string[]> = {}; for (const k of Object.keys(filtres)) if (k !== id) o[k] = filtres[k]; setFiltres(o); if (id === "dossier") setDossierF([]); }}>Tout</button>
+                <button className="text-[10px] font-black text-cyan-700 hover:underline" title="Tout recocher (affiche toutes les valeurs)" onClick={() => { const o: Record<string, string[]> = {}; for (const k of Object.keys(filtres)) if (k !== id) o[k] = filtres[k]; setFiltres(o); if (id === "dossier") setDossierF([]); }}>Tout</button>
+                <button className="text-[10px] font-black text-rose-600 hover:underline" title="Tout décocher (plus rien ne s'affiche, puis recoche seulement les valeurs voulues — comme sur Excel)" onClick={() => { const o: Record<string, string[]> = {}; for (const k of Object.keys(filtres)) if (k !== id) o[k] = filtres[k]; o[id] = []; setFiltres(o); }}>⬜ Aucun</button>
                 <button onClick={() => setFiltreOuvert("")} title="Fermer" className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-black text-slate-500 hover:bg-slate-200">✕</button>
               </span>
             </div>
