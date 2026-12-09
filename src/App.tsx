@@ -7619,7 +7619,23 @@ function VueRenouvellements({ etat, onOuvreFiche, onAjouter, onResync, majEtat }
     Object.entries(filtres).every(([id, sel]) => !sel || sel.includes(valeurCellule(id, r)));
   const liste = rows
     .filter((r) => prioF === "all" || (prioF === "reloc" ? !!r.relocation : (r.renouv.prio || "?") === prioF))
-    .filter((r) => !recherche || [r.code, r.dossier, r.fin || "", r.siren, r.contact || "", r.tel || "", r.renouv.bien || "", r.renouv.etatDossier || ""].join(" ").toLowerCase().includes(recherche))
+    // Recherche TOUS CHAMPS + nom du client RATTACHÉ (la fiche vit hors de la
+    // ligne du Sheet — sans elle, chercher un nom de société ne renvoyait rien)
+    // et insensible aux accents/invisibles (normeRecherche, comme la recherche CRM).
+    .filter((r) => {
+      if (!recherche) return true;
+      const sn = (r.siren || "").replace(/\D/g, "");
+      const fichesR = fichesParCode.get((r.code || "").toUpperCase()) || (sn.length >= 9 ? (fichesParSiren.get(sn) || []) : []);
+      const haystack = normeRecherche([
+        r.code, r.dossier, r.fin || "", r.siren, r.contact || "", r.tel || "", r.email || "",
+        r.renouv.bien || "", r.renouv.etatDossier || "", r.renouv.commercial || "",
+        r.renouv.retour || "", r.renouv.retourTexte || "", r.renouv.signature || "",
+        r.renouv.dernierLoyer || "", r.renouv.prio || "", r.renouv.fiabilite || "",
+        r.relocation ? "relocation" : "",
+        ...fichesR.map((f) => f.nom + " " + (f.nomCommercial || "") + " " + (f.ville || "")),
+      ].join(" "));
+      return haystack.includes(normeRecherche(recherche));
+    })
     .filter(passeFiltres)
     .sort((a, b) => ((a.renouv.prio || "9") > (b.renouv.prio || "9") ? 1 : (a.renouv.prio || "9") < (b.renouv.prio || "9") ? -1 : (a.renouv.echeancePayes || 0) - (b.renouv.echeancePayes || 0)));
   const chips: [string, string, number][] = [["all", "Tous", rows.length], ["reloc", "Relocations", parPrio["RELOC"] || 0], ...Object.keys(LIBELLE_PRIO_RENOUV).map((p): [string, string, number] => [p, LIBELLE_PRIO_RENOUV[p], parPrio[p] || 0])];
