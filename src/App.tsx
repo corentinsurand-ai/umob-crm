@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { supabase, chargerEtat, sauverEtat, initEmpreinte } from "./lib/supabase";
 import { Splash } from "./connexion";
@@ -7476,6 +7477,10 @@ function VueRenouvellements({ etat, onOuvreFiche, onAjouter, onResync, majEtat }
   // filtres[id] = valeurs COCHÉES ; colonne absente du state = tout affiché. ──
   const [filtres, setFiltres] = useState<Record<string, string[]>>({});
   const [filtreOuvert, setFiltreOuvert] = useState("");
+  // Position écran du dropdown (portal) : le tableau vit dans un conteneur
+  // overflow-hidden/overflow-y-auto qui CLIPPAIT le dropdown absolu → il
+  // n'apparaissait jamais. On l'affiche hors du conteneur, ancré au bouton ▼.
+  const [posF, setPosF] = useState<{ x: number; y: number } | null>(null);
   const [qF, setQF] = useState("");
   // Filtre rapide par financeur (chips Locam/RTS du dropdown Dossier).
   const [dossierF, setDossierF] = useState<string[]>([]);
@@ -7663,11 +7668,19 @@ function VueRenouvellements({ etat, onOuvreFiche, onAjouter, onResync, majEtat }
     <th className={`px-3 py-2 ${droite ? "text-right" : ""}`}>
       <div className="relative inline-flex items-center gap-0.5">
         <span className="whitespace-nowrap">{label}</span>
-        <button onClick={() => { setFiltreOuvert(filtreOuvert === id ? "" : id); setQF(""); }}
+        <button onClick={(e) => {
+          if (filtreOuvert === id) { setFiltreOuvert(""); }
+          else {
+            const b = (e.currentTarget as HTMLElement).getBoundingClientRect();
+            setPosF({ x: Math.max(8, Math.min(b.left, (window.innerWidth || 1200) - 240)), y: b.bottom });
+            setFiltreOuvert(id);
+          }
+          setQF("");
+        }}
           className={`rounded px-0.5 text-[8px] font-black leading-none hover:text-slate-600 ${filtres[id] ? "text-cyan-600" : "text-slate-300"}`}
           title="Filtrer les valeurs de cette colonne (comme sur Excel)">▼</button>
-        {filtreOuvert === id && (
-          <div className="absolute left-0 top-full z-30 mt-1 w-56 rounded-xl border border-slate-200 bg-white p-2 text-left normal-case tracking-normal shadow-lg">
+        {filtreOuvert === id && posF && createPortal(
+          <div style={{ position: "fixed", left: posF.x, top: posF.y + 4, width: 224 }} className="z-50 rounded-xl border border-slate-200 bg-white p-2 text-left normal-case tracking-normal shadow-lg">
             <div className="mb-1 flex items-center justify-between">
               <span className="text-[9.5px] font-black uppercase tracking-wider text-slate-400">{label}</span>
               <span className="flex items-center gap-1">
@@ -7694,8 +7707,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onAjouter, onResync, majEtat }
               ))}
             </div>
             <div className="mt-1 border-t border-slate-100 pt-1 text-[9.5px] font-bold text-slate-400">{filtres[id] ? filtres[id].length + " valeur(s) affichée(s)" : "Toutes les valeurs"}</div>
-          </div>
-        )}
+          </div>, document.body)}
       </div>
     </th>
   );
