@@ -573,21 +573,30 @@ export default async function handler(req: any, res: any) {
   const estNomUmob = (s: any): boolean => ["umob", "youmab", "umab", "youmob", "yumob", "umov"].includes(String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z]/g, ""));
   const appliquerExtraction = (e: any, a: any): boolean => {
     let m = false;
-    if (extr.nomEntreprise && !estNomUmob(extr.nomEntreprise) && (!e.nom || /^Appel /.test(e.nom))) { e.nom = String(extr.nomEntreprise).slice(0, 120); m = true; }
+    // ✨ Marqueur de provenance : chaque champ que l'IA remplit ci-dessous est
+    // tracé dans e.champsIA (champ → date de l'appel) pour que la fiche
+    // entreprise affiche l'icône ✨. Une édition manuelle dans le CRM retire
+    // le marqueur (la main humaine prime).
+    const marquerIA = (champ: string) => {
+      if (!e.champsIA || typeof e.champsIA !== "object") e.champsIA = {};
+      if (!e.champsIA[champ]) e.champsIA[champ] = String(a.dateISO || "");
+      m = true;
+    };
+    if (extr.nomEntreprise && !estNomUmob(extr.nomEntreprise) && (!e.nom || /^Appel /.test(e.nom))) { e.nom = String(extr.nomEntreprise).slice(0, 120); m = true; marquerIA("nom"); }
     if (estNomUmob(extr.nomEntreprise)) console.log("nomEntreprise ignoré : c'est U'mob (notre société), pas le client");
-    if (extr.ville && !e.ville) { e.ville = String(extr.ville).slice(0, 80); m = true; }
-    if (extr.secteur && !e.secteur) { e.secteur = String(extr.secteur).slice(0, 80); m = true; }
+    if (extr.ville && !e.ville) { e.ville = String(extr.ville).slice(0, 80); m = true; marquerIA("ville"); }
+    if (extr.secteur && !e.secteur) { e.secteur = String(extr.secteur).slice(0, 80); m = true; marquerIA("secteur"); }
     if (extr.franchiseur && !e.franchiseur) {
       const fv = String(extr.franchiseur).trim();
-      if (OPTIONS_FRANCHISEUR.includes(fv)) { e.franchiseur = fv; m = true; }
+      if (OPTIONS_FRANCHISEUR.includes(fv)) { e.franchiseur = fv; m = true; marquerIA("franchiseur"); }
     }
     if (extr.activite && !e.activite) {
       const av = String(extr.activite).trim();
-      if (OPTIONS_ACTIVITE.includes(av)) { e.activite = av; m = true; }
+      if (OPTIONS_ACTIVITE.includes(av)) { e.activite = av; m = true; marquerIA("activite"); }
     }
     if (extr.modeLivraison && !e.modeLivraison) {
       const mv = String(extr.modeLivraison).trim();
-      if (OPTIONS_MODE_LIVRAISON.includes(mv)) { e.modeLivraison = mv; m = true; }
+      if (OPTIONS_MODE_LIVRAISON.includes(mv)) { e.modeLivraison = mv; m = true; marquerIA("modeLivraison"); }
     }
     if (extr.besoin) {
       // UNE seule ligne "Besoin exprimé" par fiche : les replays de l'analyse produisent

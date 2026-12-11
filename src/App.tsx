@@ -96,6 +96,12 @@ interface Entreprise { id: string; nom: string; nomCommercial: string; secteur: 
   siren?: string; adresse?: string; cp?: string;
   // Origine de la relation commerciale : Groupe Client, Demande entrante, Autre.
   origine?: string;
+  // ── ✨ Marqueurs « champ rempli par l'IA » (analyse d'appel Kavkom) : map
+  // champ → date de l'appel qui l'a renseigné (ex. { ville: "11/12/2026" }).
+  // Posés par api/kavkom.ts UNIQUEMENT sur les champs VIDES qu'il remplit ;
+  // l'icône ✨ s'affiche sur ces champs dans la fiche. Une édition manuelle
+  // du champ retire son marqueur (la main humaine prime).
+  champsIA?: Record<string, string>;
   // ── Contrat & flotte (source : Sheet « Infos Service Client ») ──
   // Renseignés pour les SOCIÉTÉS CLIENTES : pack choisi, période du contrat,
   // nombre de véhicules, immatriculations. Comme tous les
@@ -746,6 +752,8 @@ function normaliser(s: Etat): Etat {
     risque: "",
     // Migration « Origine » : champ absent des vieilles sauvegardes → vide.
     origine: "",
+    // ✨ Marqueurs « rempli par l'IA (appel) » : champ → date de l'appel.
+    champsIA: x.champsIA || {},
     // SIREN / adresse postale / CP : défauts vides (fiches importées Sellsy).
     siren: "", adresse: "", cp: "",
     modeles: [],
@@ -1991,10 +1999,10 @@ function CopierIco({ texte }: { texte: string }) {
 /* Propriété texte éditable « sur place » (inline), comme le panneau À propos
    de HubSpot : on clique dans la valeur et on tape directement. La valeur
    remonte au parent à chaque frappe (patch du champ modifié uniquement). */
-function PropTexte({ label: libelle, valeur, onChange, copier }: { label: string; valeur: string; onChange: (v: string) => void; copier?: boolean }) {
+function PropTexte({ label: libelle, valeur, onChange, copier, ia }: { label: string; valeur: string; onChange: (v: string) => void; copier?: boolean; ia?: string }) {
   return (
     <div className="min-w-0">
-      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{libelle}</div>
+      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{libelle}{ia && <span title={"Renseigné par l'IA lors de l'appel du " + ia} className="cursor-help">✨</span>}</div>
       <div className="flex items-center gap-1">
         <input className={styleChampInline} value={valeur} onChange={(e) => onChange(e.target.value)} placeholder="—" />
         {copier && <CopierIco texte={valeur} />}
@@ -2058,10 +2066,10 @@ function SectionAPropos({ titre, children }: { titre: string; children: React.Re
 /* Idem en MENU DÉROULANT pour les champs normalisés (Franchiseur, Mode de
    livraison, Activité) : le petit chevron ▾ signale que la valeur se change
    sur place ; l'option « — » sert de valeur vide. */
-function PropSelect({ label: libelle, valeur, options, onChange }: { label: string; valeur: string; options: string[]; onChange: (v: string) => void }) {
+function PropSelect({ label: libelle, valeur, options, onChange, ia }: { label: string; valeur: string; options: string[]; onChange: (v: string) => void; ia?: string }) {
   return (
     <div className="min-w-0">
-      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{libelle}</div>
+      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{libelle}{ia && <span title={"Renseigné par l'IA lors de l'appel du " + ia} className="cursor-help">✨</span>}</div>
       <div className="relative">
         <select className={styleChampInline + " cursor-pointer appearance-none truncate pr-5"} value={valeur} onChange={(e) => onChange(e.target.value)}>
           <option value="">—</option>
@@ -2903,7 +2911,7 @@ const AVATAR_ENTETE: Record<Statut, string> = {
    discrètes (chaque élément de « sous » séparé par « · » devient une
    pilule). Prop statut optionnelle : sans statut (fiche deal), l'avatar
    garde le dégradé neutre bleu-teal. */
-function EnteteFiche({ initiales, nom, sous, badge, boutons, statut }: { initiales: string; nom: string; sous: string; badge?: React.ReactNode; boutons: React.ReactNode; statut?: Statut }) {
+function EnteteFiche({ initiales, nom, sous, badge, boutons, statut, ia }: { initiales: string; nom: string; sous: string; badge?: React.ReactNode; boutons: React.ReactNode; statut?: Statut; ia?: string }) {
   return (
     <div className="rounded-2xl border border-slate-200/60 bg-white shadow-[0_8px_24px_rgba(15,23,42,0.08)]">
       <div className="flex flex-wrap items-center gap-3.5 px-5 py-5">
@@ -2913,7 +2921,7 @@ function EnteteFiche({ initiales, nom, sous, badge, boutons, statut }: { initial
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="text-[20px] font-black tracking-tight text-slate-800">{nom}</div>
+            <div className="text-[20px] font-black tracking-tight text-slate-800">{nom}{ia && <span title={"Renseigné par l'IA lors de l'appel du " + ia} className="cursor-help text-[15px]">✨</span>}</div>
             {badge}
           </div>
           {/* Infos en chips : ville, téléphone, site web… une pilule par info. */}
@@ -3769,6 +3777,7 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
       <EnteteFiche
         initiales={e.nom.slice(0, 2).toUpperCase()}
         nom={e.nom}
+        ia={e.champsIA?.nom}
         sous={[e.ville, e.tel, e.site].filter(Boolean).join("  ·  ")}
         statut={e.statut}
         badge={<BadgeStatut statut={e.statut} onChange={(s) => onModifie({ statut: s })} />}
@@ -3831,13 +3840,13 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
                     la ville ajoutée à la fin, ex. « Domino's Pizza — Nanterre ».
                     Vide si aucune source fiable — jamais d'invention. */}
                 <PropTexte label="Nom commercial" valeur={e.nomCommercial} onChange={(v) => onModifie({ nomCommercial: v })} />
-                <PropSelect label="Franchiseur" valeur={e.franchiseur} options={OPTIONS_FRANCHISEUR} onChange={(v) => onModifie({ franchiseur: v })} />
+                <PropSelect label="Franchiseur" valeur={e.franchiseur} options={OPTIONS_FRANCHISEUR} onChange={(v) => onModifie({ franchiseur: v })} ia={e.champsIA?.franchiseur} />
               </SectionAPropos>
               <SectionAPropos titre="Coordonnées">
                 <PropTexte label="Adresse postale" valeur={e.adresse ?? ""} onChange={(v) => onModifie({ adresse: v })} />
                 <div className="flex gap-2">
                   <div className="w-[78px] shrink-0"><PropTexte label="Code postal" valeur={e.cp ?? ""} onChange={(v) => onModifie({ cp: v })} /></div>
-                  <div className="min-w-0 flex-1"><PropTexte label="Ville" valeur={e.ville} onChange={(v) => onModifie({ ville: v })} /></div>
+                  <div className="min-w-0 flex-1"><PropTexte label="Ville" valeur={e.ville} onChange={(v) => onModifie({ ville: v })} ia={e.champsIA?.ville} /></div>
                 </div>
                 <PropTexte label="Téléphone" valeur={e.tel} onChange={(v) => onModifie({ tel: v })} copier />
                 <PropTexte label="Site web" valeur={e.site} onChange={(v) => onModifie({ site: v })} />
@@ -3845,8 +3854,8 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
               <SectionAPropos titre="Activité">
                 {/* Origine de la relation : comment cette entreprise est entrée dans le CRM. */}
                 <PropSelect label="Origine" valeur={e.origine ?? ""} options={OPTIONS_ORIGINE} onChange={(v) => onModifie({ origine: v })} />
-                <PropSelect label="Mode de livraison" valeur={e.modeLivraison} options={OPTIONS_MODE_LIVRAISON} onChange={(v) => onModifie({ modeLivraison: v })} />
-                <PropSelect label="Activité" valeur={e.activite} options={OPTIONS_ACTIVITE} onChange={(v) => onModifie({ activite: v })} />
+                <PropSelect label="Mode de livraison" valeur={e.modeLivraison} options={OPTIONS_MODE_LIVRAISON} onChange={(v) => onModifie({ modeLivraison: v })} ia={e.champsIA?.modeLivraison} />
+                <PropSelect label="Activité" valeur={e.activite} options={OPTIONS_ACTIVITE} onChange={(v) => onModifie({ activite: v })} ia={e.champsIA?.activite} />
                 {/* Champs calculés : lecture seule. */}
                 <div className="mt-1.5 flex items-center justify-between rounded-xl bg-gradient-to-r from-slate-50 to-slate-100/50 px-2.5 py-2">
                   <span className="text-[9px] font-bold uppercase tracking-[0.13em] text-slate-400">Pipeline actif</span>
@@ -6607,7 +6616,19 @@ export default function App() {
   // on n'applique que le PATCH (champs modifiés) sur l'objet existant, de façon
   // immuable. La sauvegarde Supabase suit toute seule via le useEffect.
   const modifierEntreprise = (id: string, patch: Partial<Entreprise>) => {
-    setEtat((s) => ({ ...s, entreprises: s.entreprises.map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
+    setEtat((s) => ({
+      ...s,
+      entreprises: s.entreprises.map((x) => {
+        if (x.id !== id) return x;
+        // ✨ Si l'humain édite un champ qui avait été rempli par l'IA (analyse
+        // d'appel Kavkom), la main humaine prime : on retire le marqueur ✨.
+        const marqueurs = x.champsIA || {};
+        const touches = Object.keys(patch).filter((k) => marqueurs[k]);
+        if (!touches.length) return { ...x, ...patch };
+        const champsIA = Object.fromEntries(Object.entries(marqueurs).filter(([k]) => !touches.includes(k)));
+        return { ...x, ...patch, champsIA };
+      }),
+    }));
     // Sync temps réel Ringover : le tél de l'entreprise vient d'être édité
     // inline → on pousse la fiche « société » vers l'annuaire (upsert par numéro).
     if (patch.tel !== undefined) {
