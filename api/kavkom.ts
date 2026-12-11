@@ -256,7 +256,7 @@ export default async function handler(req: any, res: any) {
             const champs = [e.nom, e.nomCommercial, e.ville].map((x: any) => String(x || "").toLowerCase());
             const tel = String(e.tel || "").replace(/\D/g, "");
             if (champs.some((c: string) => c.includes(qch)) || (qd.length >= 3 && tel.includes(qd))) {
-              trouve.push({ id: e.id, nom: e.nom, nomCommercial: e.nomCommercial || null, ville: e.ville || null, tel: e.tel || null, statut: e.statut || null, nbActivites: (e.activites || []).length, maj: e.maj || null,
+              trouve.push({ id: e.id, nom: e.nom, nomCommercial: e.nomCommercial || null, ville: e.ville || null, tel: e.tel || null, statut: e.statut || null, nbActivites: (e.activites || []).length, maj: e.maj || null, champsIA: (e as any).champsIA || null,
                 // codes UTF-16 du nom : détecte les caractères INVISIBLES (espace
                 // insécable U+00A0, zéro largeur U+200B…) qui cassent la recherche.
                 nomCodes: Array.from(String(e.nom || "")).map((cx: string) => cx.codePointAt(0)) });
@@ -606,6 +606,22 @@ export default async function handler(req: any, res: any) {
       const nouvelles = autres.length ? autres.join("\n") + "\n" + ligne : ligne;
       if (String(e.notes || "") !== nouvelles) { e.notes = nouvelles; m = true; }
     }
+    // ✨ RATTRAPAGE RÉTROACTIF (utile au replay d'un appel traité AVANT la
+    // fonctionnalité ✨) : un champ DÉJÀ rempli dont la valeur correspond à
+    // l'extraction reçoit son marqueur sans être modifié — c'est l'analyse
+    // qui l'avait rempli à l'époque. Comparaison insensible à la casse ; on
+    // ne touche JAMAIS à la valeur (une édition manuelle retire le ✨).
+    const epur = (s: any) => String(s || "").trim().toLowerCase();
+    const retroIA = (champ: string, actuel: any, extrait: any, maxLen: number) => {
+      const v = String(extrait || "").trim().slice(0, maxLen);
+      if (v && actuel && epur(actuel) === epur(v)) marquerIA(champ);
+    };
+    retroIA("nom", e.nom, (!estNomUmob(extr.nomEntreprise) && extr.nomEntreprise) || "", 120);
+    retroIA("ville", e.ville, extr.ville, 80);
+    retroIA("secteur", e.secteur, extr.secteur, 80);
+    retroIA("franchiseur", e.franchiseur, extr.franchiseur, 80);
+    retroIA("activite", e.activite, extr.activite, 80);
+    retroIA("modeLivraison", e.modeLivraison, extr.modeLivraison, 80);
     return m;
   };
   const gererContactExtrait = (cible: any, a: any): boolean => {
