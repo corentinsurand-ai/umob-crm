@@ -3129,7 +3129,16 @@ const parserContratsBase = (lignes: string[][]): LigneRenouv[] => {
   // sinon index FIXES vérifiés sur le CSV réel.
   const iEntetes = lignes.slice(0, 15).findIndex((l) => normH(l[0]) === "priorite");
   const tete = iEntetes >= 0 ? lignes[iEntetes].map(normH) : null;
-  const col = (n: string) => tete ? tete.findIndex((h) => h === normH(n)) : (FIXES_RENOUV[n] ?? -1);
+  // 11/12/2026 — Nicolas a réorganisé la ligne d'en-têtes du Sheet « Base contrats »
+  // (libellés regroupés/vidés sur beaucoup de colonnes) : la détection par nom
+  // perdait « Loyers payés », « Durée », « Fin », « VR », « À empiler », le TTC,
+  // « Date de signature », le capital, le taux… On garde le nom quand il existe,
+  // sinon on retombe sur l'index FIXE (les colonnes de données, elles, n'ont pas
+  // bougé — vérifié colonne par colonne sur le CSV réel du 11/12/2026).
+  const col = (n: string) => {
+    const iNom = tete ? tete.findIndex((h) => h === normH(n)) : -1;
+    return iNom >= 0 ? iNom : (FIXES_RENOUV[n] ?? -1);
+  };
   const debutData = iEntetes >= 0 ? iEntetes + 1 : 0;
   const cPrio = col("Priorite"), cEtatD = col("Etat du dossier"), cCode = col("Code client EBP"),
     cDossier = col("N° dossier (financeur)"), cSiren = col("SIREN"), cBien = col("Bien finance"),
