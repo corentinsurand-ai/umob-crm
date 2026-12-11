@@ -611,13 +611,20 @@ export default async function handler(req: any, res: any) {
     // l'extraction reçoit son marqueur sans être modifié — c'est l'analyse
     // qui l'avait rempli à l'époque. Comparaison insensible à la casse ; on
     // ne touche JAMAIS à la valeur (une édition manuelle retire le ✨).
-    const epur = (s: any) => String(s || "").trim().toLowerCase();
-    const retroIA = (champ: string, actuel: any, extrait: any, maxLen: number) => {
+    // Comparaison tolérante : insensible casse/accents, contenu entre
+    // parenthèses ignoré (l'IA extrait « Argentré (95) » alors que la fiche
+    // dit « Argentré »), espaces normalisés. Pour la ville on accepte aussi
+    // l'inclusion (l'un contient l'autre) : gère « Argentré » vs « Argentré
+    // (95) » APRÈS le retrait des parenthèses, ou « Lyon » vs « Lyon 3e ».
+    const epur2 = (s: any) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+    const retroIA = (champ: string, actuel: any, extrait: any, maxLen: number, contient = false) => {
       const v = String(extrait || "").trim().slice(0, maxLen);
-      if (v && actuel && epur(actuel) === epur(v)) marquerIA(champ);
+      if (!v || !actuel) return;
+      const a = epur2(actuel); const b = epur2(v);
+      if (a === b || (contient && (a.includes(b) || b.includes(a)))) marquerIA(champ);
     };
     retroIA("nom", e.nom, (!estNomUmob(extr.nomEntreprise) && extr.nomEntreprise) || "", 120);
-    retroIA("ville", e.ville, extr.ville, 80);
+    retroIA("ville", e.ville, extr.ville, 80, true);
     retroIA("secteur", e.secteur, extr.secteur, 80);
     retroIA("franchiseur", e.franchiseur, extr.franchiseur, 80);
     retroIA("activite", e.activite, extr.activite, 80);
