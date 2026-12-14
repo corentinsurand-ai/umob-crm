@@ -250,6 +250,8 @@ export default async function handler(req: any, res: any) {
         const limite = Date.now() - 30 * 86400000; // les plus de 30 jours de retard partent
         const lignesI: string[] = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Umob CRM//Agenda//FR", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
           "X-WR-CALNAME:" + escI("Agenda CRM U'mob" + (mailF ? " — " + mailF : " (équipe)")),
+          // Indique à Outlook la fréquence de rafraîchissement souhaitée (1 h).
+          "X-PUBLISHED-TTL:PT1H",
           // VTIMEZONE obligatoire pour qu'Outlook honore le TZID=Europe/Paris
           // (sans lui, Outlook rejette l'heure et affiche « journée entière »).
           "BEGIN:VTIMEZONE", "TZID:Europe/Paris",
