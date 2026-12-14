@@ -6320,7 +6320,8 @@ export default function App() {
   const [chargement, setChargement] = useState(true);        // chargement initial Supabase
   const [baseVide, setBaseVide] = useState(false);          // 1re ouverture → écran d'initialisation
   const [erreurChargement, setErreurChargement] = useState<string | null>(null);
-  const [sync, setSync] = useState<"ok" | "ecriture" | "erreur">("ok"); // état de synchronisation
+  const [sync, setSync] = useState<"ok" | "ecriture" | "erreur">("ok");
+  const [syncErr, setSyncErr] = useState(""); // état de synchronisation
   const charge = useRef(false);                              // vrai dès que l'état initial est arrivé
   const [vue, setVue] = useState<VueCRM>("dashboard");
   // Quarantaine des demandes entrantes (table dédiée crm_arrivees).
@@ -6532,8 +6533,8 @@ export default function App() {
     if (!charge.current) return; // rien à sauvegarder tant que l'état initial n'est pas chargé
     setSync("ecriture");
     const minuteur = setTimeout(async () => {
-      try { await sauverEtat(etat); setSync("ok"); }
-      catch { setSync("erreur"); }
+      try { await sauverEtat(etat); setSync("ok"); setSyncErr(""); }
+      catch (e) { setSync("erreur"); setSyncErr(e instanceof Error ? e.message : String(e)); }
     }, 800);
     return () => clearTimeout(minuteur);
   }, [etat]);
@@ -7282,9 +7283,9 @@ export default function App() {
             </div>
           </div>
           <div className="flex items-center justify-between gap-1">
-            <span className={"flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold " + (sync === "ok" ? "bg-emerald-50 text-emerald-600" : sync === "ecriture" ? "bg-sky-50 text-sky-600" : "bg-red-50 text-red-600")}>
+            <span title={syncErr} className={"flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold " + (sync === "ok" ? "bg-emerald-50 text-emerald-600" : sync === "ecriture" ? "bg-sky-50 text-sky-600" : "bg-red-50 text-red-600")}>
               <span className={"h-1.5 w-1.5 rounded-full " + (sync === "ok" ? "bg-emerald-500" : sync === "ecriture" ? "bg-sky-500 animate-pulse" : "bg-red-500")} />
-              {sync === "ecriture" ? "Sauvegarde…" : sync === "ok" ? "Synchronisé" : "Échec — connexion ?"}
+              {sync === "ecriture" ? "Sauvegarde…" : sync === "ok" ? "Synchronisé" : ("Échec : " + (syncErr || "connexion ?"))}
             </span>
             <button onClick={seDeconnecter}
               className="rounded-lg px-2 py-0.5 text-[10px] font-bold text-slate-300 transition hover:bg-slate-50 hover:text-red-500">
