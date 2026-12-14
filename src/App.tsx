@@ -2733,7 +2733,7 @@ function ComposerActivites({ onAjouter, contacts, deals, onOuvrirDevis }: {
   const [dateRea, setDateRea] = useState(aujourdhui);
 
   // Fermeture = remise à zéro complète du formulaire.
-  const fermer = () => { setTypeSel(null); setTexte(""); setEcheance(""); setHeureEche(""); setCalOuvert(false); setContactId(""); setDealId(""); setDateRea(aujourdhui); };
+  const fermer = () => { setTypeSel(null); setTexte(""); setEcheance(""); setHeureEche("09:00"); setCalOuvert(false); setContactId(""); setDealId(""); setDateRea(aujourdhui); }; // 14/12 : on remet 09:00 (et pas vide) après chaque consignation, sinon la tâche suivante partait sans heure
   // Validation : texte obligatoire, échéance transmise seulement si non vide.
   const ajouter = () => {
     const t = texte.trim();
