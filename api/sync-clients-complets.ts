@@ -652,13 +652,21 @@ export default async function handler(req: any, res: any) {
       }
       return res.status(200).json({ ok: true, test: "verifySheetContacts", date: new Date().toISOString(), clientsSheet: clientsSheet.length, fichesOk, sansFiche, nbDeclares: nbDecl, nbManquants: manqTotal, nbDeplaces: deplTotal, nbManquantsEchantillon: manquants.length, nbDeplacesEchantillon: deplaces.length, manquants, deplaces });
     }
-    if (req.method === "GET") {
-      return res.status(200).json({ endpoint: "/api/sync-clients-complets", usage: "POST le CSV de l'onglet Clients Complets en body (text/csv) · GET ?test=etat", env: !!supabaseUrl && !!supaKey });
+    // 14/12 : déclenchement manuel GET ?run=syncSheet — lit l'onglet « Clients Complets »
+    // (gviz, seul export fiable de CE onglet) et applique le même traitement qu'un POST.
+    let csvBody: string | null = null;
+    if (req.method === "GET" && q.get("run") === "syncSheet") {
+      const SHEET_CSV = "https://docs.google.com/spreadsheets/d/1nikK5_dBeFSYuOLz8Inr7UsTXvdJZUbjhUoiof7FZCk/gviz/tq?tqx=out:csv&sheet=Clients%20Complets";
+      csvBody = await (await fetch(SHEET_CSV)).text();
+      console.log("SYNC SHEET: csv relu", csvBody.length, "caracteres");
+    }
+    if (req.method === "GET" && !csvBody) {
+      return res.status(200).json({ endpoint: "/api/sync-clients-complets", usage: "POST CSV (text/csv) · GET ?test=etat · GET ?run=syncSheet (lit le Sheet et applique)", env: !!supabaseUrl && !!supaKey });
     }
     if (!supabaseUrl || !supaKey) return res.status(503).json({ erreur: "SUPABASE_URL / KEY manquantes" });
 
     const t0 = Date.now();
-    const csv = await lireBodyCSV(req);
+    const csv = csvBody !== null ? csvBody : await lireBodyCSV(req);
     console.log("SYNC: csv reçu", csv.length, "caractères");
     const clientsSheet = chargerClientsDepuisCSV(csv);
     console.log("SYNC: clients =", clientsSheet.length, Date.now() - t0, "ms");
