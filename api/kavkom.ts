@@ -215,6 +215,80 @@ export default async function handler(req: any, res: any) {
   };
 
   if (req.method === "GET") {
+    // ── MODE ICS (?ics=1&cle=…&mail=…) : agenda du CRM en calendrier ICS
+    // (abonnement Outlook « à partir du web », sens unique CRM → Outlook,
+    // lecture seule). Filtre par auteur si &mail= est fourni (calendrier par
+    // commercial) ; sans &mail= : toutes les tâches de l'équipe.
+    // cle = n'importe lequel des secrets déjà configurés (ICS_SECRET,
+    // INBOUND_EMAIL_SECRET ou KAVKOM_WEBHOOK_SECRET) — pas de nouvelle variable.
+    try {
+      const urlI = new URL(req.url || "/", "http://localhost");
+      if (urlI.searchParams.get("ics")) {
+        const secI = String(urlI.searchParams.get("cle") || "");
+        const autorise = [env.ICS_SECRET, env.INBOUND_EMAIL_SECRET, env.KAVKOM_WEBHOOK_SECRET].some((v) => v && v === secI);
+        if (!autorise) { res.status(403).json({ ok: false, erreur: "cle invalide" }); return; }
+        if (!SUP || !KEY) { res.status(500).json({ ok: false, erreur: "variables Supabase absentes" }); return; }
+        const mailF = String(urlI.searchParams.get("mail") || "").trim().toLowerCase();
+        const strict = urlI.searchParams.get("strict") === "1";
+        const { etat: etI } = await lireEtat(SUP, KEY);
+        // Date d'échéance : "jj/mm/aaaa" ou ISO — jamais d'invention, on saute.
+        const parseEch = (s: any): Date | null => {
+          const v = String(s || "").trim();
+          const m = (a: RegExp, y: number, mo: number, d: number) => { const x = a.exec(v); return x ? new Date(Number(x[y]), Number(x[mo]) - 1, Number(x[d])) : null; };
+          return m(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/, 3, 2, 1) || m(/^(\d{4})-(\d{2})-(\d{2})/, 1, 2, 3);
+        };
+        const escI = (s: any) => String(s == null ? "" : s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\,").replace(/\r?\n/g, "\\n");
+        const pliI = (l: string) => { // repli des lignes > 72 caractères (spec ICS)
+          if (l.length <= 72) return [l];
+          const morceaux: string[] = []; let cur = l.slice(0, 72);
+          for (let p = 72; p < l.length; p += 71) morceaux.push(" " + l.slice(p, p + 71));
+          return [cur, ...morceaux];
+        };
+        const stampI = () => new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+        const dateI = (d: Date) => String(d.getFullYear()) + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
+        const auteurOk = (a: any) => !mailF || String(a || "").trim().toLowerCase() === mailF || (!a && !strict);
+        const limite = Date.now() - 30 * 86400000; // les plus de 30 jours de retard partent
+        const lignesI: string[] = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Umob CRM//Agenda//FR", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+          "X-WR-CALNAME:" + escI("Agenda CRM U'mob" + (mailF ? " — " + mailF : " (équipe)"))];
+        let nbI = 0;
+        for (const e of etI.entreprises || []) {
+          for (const ac of (e as any).activites || []) {
+            if (!ac || !ac.echeance || ac.fait) continue;
+            if (ac.type !== "tache" && ac.type !== "reunion") continue;
+            if (!auteurOk(ac.auteur)) continue;
+            const d = parseEch(ac.echeance); if (!d || d.getTime() < limite) continue;
+            const hm = /^([0-2]?\d):([0-5]\d)$/.exec(String(ac.heureEche || "").trim());
+            const titreI = ((ac.type === "reunion" ? "📅 " : "🔔 ") + String(ac.texte || "").split("\n")[0]).slice(0, 140) + " — " + ((e as any).nomCommercial || (e as any).nom || "");
+            lignesI.push(...pliI("BEGIN:VEVENT"), ...pliI("UID:crm-" + (e as any).id + "-" + String(ac.echeance).replace(/\W/g, "") + "-" + String(ac.texte || "").length),
+              ...pliI("DTSTAMP:" + stampI()),
+              ...(hm ? pliI("DTSTART;TZID=Europe/Paris:" + dateI(d) + "T" + hm[1].padStart(2, "0") + hm[2] + "00") : pliI("DTSTART;VALUE=DATE:" + dateI(d))),
+              ...pliI("SUMMARY:" + escI(titreI)),
+              ...pliI("DESCRIPTION:" + escI("Tâche CRM U'mob — fiche : " + ((e as any).nomCommercial || (e as any).nom || "") + "\n" + (ac.texte || ""))),
+              "TRANSP:TRANSPARENT", "END:VEVENT");
+            nbI++;
+          }
+        }
+        for (const dl of etI.deals || []) {
+          if (!dl || !dl.echeance || dl.fait || !dl.action) continue;
+          if (!auteurOk(dl.auteur)) continue;
+          const d = parseEch(dl.echeance); if (!d || d.getTime() < limite) continue;
+          lignesI.push(...pliI("BEGIN:VEVENT"), ...pliI("UID:crm-deal-" + dl.id + "-" + String(dl.echeance).replace(/\W/g, "")),
+            ...pliI("DTSTAMP:" + stampI()), ...pliI("DTSTART;VALUE=DATE:" + dateI(d)),
+            ...pliI("SUMMARY:" + escI(("🎯 " + dl.action + " — " + dl.nom).slice(0, 140))),
+            ...pliI("DESCRIPTION:" + escI("Action du deal « " + dl.nom + " » — étape : " + dl.etape + (dl.notes ? "\n" + dl.notes : ""))),
+            "TRANSP:TRANSPARENT", "END:VEVENT");
+          nbI++;
+        }
+        lignesI.push("END:VCALENDAR");
+        res.setHeader("Content-Type", "text/calendar; charset=utf-8");
+        res.setHeader("Cache-Control", "public, max-age=300");
+        res.status(200).send(lignesI.join("\r\n"));
+        return;
+      }
+    } catch (errI: any) {
+      res.status(500).json({ ok: false, erreur: "ics: " + String((errI && errI.message) || errI) });
+      return;
+    }
     // ── MODE LÉGER (?journal=1) : lit UNIQUEMENT la ligne kavkom-journal, sans
     // scanner tout l'état (~15 Mo de shards). Indispensable quand la base est
     // lente/saturée et que le diag complet time out. ──
