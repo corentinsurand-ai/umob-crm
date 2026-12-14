@@ -5090,7 +5090,7 @@ function VueAgenda({ etat, onOuvre, onAjouter, onMajActivite, monEmail }: { etat
   const creerNouvelleTache = () => {
     if (!nvEnt || !nvTitre.trim()) return;
     const d = jourSel ? jourSel.j + "/" + (jourSel.m + 1) + "/" + jourSel.a : "";
-    onAjouter(nvEnt, { date: "auj.", texte: nvTitre.trim(), type: "tache", echeance: d, dateISO: dateParis(), heure: nvHeure.trim() || heureParis() });
+    onAjouter(nvEnt, { date: "auj.", texte: nvTitre.trim(), type: "tache", echeance: d, dateISO: dateParis(), heure: heureParis(), heureEche: nvHeure.trim() || undefined }); // 14/12 : l'heure saisie va dans heureEche (lue par le flux ICS Outlook), pas dans heure
     setBandeau("📌 Tâche créée" + (d ? " pour le " + d : "") + ".");
     setNouvelleOuverte(false); setNvEnt(""); setNvRech(""); setNvTitre(""); setNvHeure("");
   };
