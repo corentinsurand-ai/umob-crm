@@ -249,7 +249,15 @@ export default async function handler(req: any, res: any) {
         const auteurOk = (a: any) => !mailF || String(a || "").trim().toLowerCase() === mailF || (!a && !strict);
         const limite = Date.now() - 30 * 86400000; // les plus de 30 jours de retard partent
         const lignesI: string[] = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Umob CRM//Agenda//FR", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
-          "X-WR-CALNAME:" + escI("Agenda CRM U'mob" + (mailF ? " — " + mailF : " (équipe)"))];
+          "X-WR-CALNAME:" + escI("Agenda CRM U'mob" + (mailF ? " — " + mailF : " (équipe)")),
+          // VTIMEZONE obligatoire pour qu'Outlook honore le TZID=Europe/Paris
+          // (sans lui, Outlook rejette l'heure et affiche « journée entière »).
+          "BEGIN:VTIMEZONE", "TZID:Europe/Paris",
+          "BEGIN:STANDARD", "DTSTART:19701025T030000", "TZOFFSETFROM:+0200", "TZOFFSETTO:+0100",
+          "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU", "TZNAME:CET", "END:STANDARD",
+          "BEGIN:DAYLIGHT", "DTSTART:19700329T020000", "TZOFFSETFROM:+0100", "TZOFFSETTO:+0200",
+          "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU", "TZNAME:CEST", "END:DAYLIGHT",
+          "END:VTIMEZONE"];
         let nbI = 0;
         for (const e of etI.entreprises || []) {
           for (const ac of (e as any).activites || []) {
@@ -257,7 +265,7 @@ export default async function handler(req: any, res: any) {
             if (ac.type !== "tache" && ac.type !== "reunion") continue;
             if (!auteurOk(ac.auteur)) continue;
             const d = parseEch(ac.echeance); if (!d || d.getTime() < limite) continue;
-            const hm = /^([0-2]?\d):([0-5]\d)$/.exec(String(ac.heureEche || "").trim());
+            const hm = /^([0-2]?\d):([0-5]\d)(:[0-5]\d)?$/.exec(String(ac.heureEche || "").trim());
             const titreI = ((ac.type === "reunion" ? "📅 " : "🔔 ") + String(ac.texte || "").split("\n")[0]).slice(0, 140) + " — " + ((e as any).nomCommercial || (e as any).nom || "");
             lignesI.push(...pliI("BEGIN:VEVENT"), ...pliI("UID:crm-" + (e as any).id + "-" + String(ac.echeance).replace(/\W/g, "") + "-" + String(ac.texte || "").length),
               ...pliI("DTSTAMP:" + stampI()),
