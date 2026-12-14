@@ -6538,6 +6538,19 @@ export default function App() {
     return () => clearTimeout(minuteur);
   }, [etat]);
 
+  // 14/12 — FLUSH à la fermeture/rafraîchissement de la page (incident JET THAI :
+  // une fiche créée dans les 800 ms du debounce partait à la poubelle au F5).
+  // pagehide/beforeunload : on pousse l'état courant une dernière fois.
+  const etatRef = useRef(etat);
+  useEffect(() => { etatRef.current = etat; }, [etat]);
+  useEffect(() => {
+    if (!charge.current) return;
+    const flush = () => { try { if (etatRef.current) sauverEtat(etatRef.current).catch(() => {}); } catch { /* silencieux, la page part */ } };
+    window.addEventListener("pagehide", flush);
+    window.addEventListener("beforeunload", flush);
+    return () => { window.removeEventListener("pagehide", flush); window.removeEventListener("beforeunload", flush); };
+  }, [charge.current]);
+
   // Écran d'entrée : chargement ou erreur de connexion à la base.
   if (chargement) return <Splash texte="Chargement du CRM…" />;
   if (erreurChargement) return (
