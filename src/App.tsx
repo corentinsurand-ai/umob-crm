@@ -5055,7 +5055,7 @@ function VueAgenda({ etat, onOuvre, onAjouter, onMajActivite, monEmail }: { etat
   // Enregistre la modification (titre / date / heure) de la tâche ouverte.
   const validerModif = () => {
     if (!tacheOuverte?.act || !modTitre.trim() || !modDate.trim()) return;
-    onMajActivite(tacheOuverte.entId, tacheOuverte.act, { texte: modTitre.trim(), echeance: modDate.trim(), heure: modHeure.trim() || undefined });
+    onMajActivite(tacheOuverte.entId, tacheOuverte.act, { texte: modTitre.trim(), echeance: modDate.trim(), heureEche: modHeure.trim() || undefined }); // 14/12 : heure saisie -> heureEche (flux ICS)
     setBandeau("✅ Tâche modifiée (le calendrier suit la nouvelle date).");
     setTacheOuverte(null);
   };
