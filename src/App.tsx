@@ -7577,19 +7577,20 @@ function VueRenouvellements({ etat, onOuvreFiche, onAjouter, onResync, majEtat }
   const [draft, setDraft] = useState<{ commercial: string; statutRetour: string; retour: string; dateSignature: string; signeApres: string; dateRelance: string } | null>(null);
   const frVersIso = (fr?: string) => { const m = (fr || "").match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3] + "-" + m[2] + "-" + m[1] : ""; };
   const isoVersFr = (iso?: string) => { const m = (iso || "").match(/(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + "/" + m[2] + "/" + m[1] : ""; };
+  const cleL = (r: LigneRenouv) => r.dossier + "@" + r.code; // 14/12 : le n° de dossier seul n'est PAS unique (RTS 202 partagé par 2 clients)
   const ouvrirEditeur = (r: LigneRenouv) => {
-    setEdite(edite === r.dossier ? null : r.dossier);
+    setEdite(edite === cleL(r) ? null : cleL(r));
     setDraft({ commercial: r.renouv.commercial || "", statutRetour: r.renouv.retour || "", retour: r.renouv.retourTexte || "", dateSignature: frVersIso(r.renouv.signature), signeApres: r.renouv.signeApres || "", dateRelance: frVersIso(r.renouv.dateRelance) });
   };
   const enregistrerSuivi = async (r: LigneRenouv) => {
     if (!draft) return;
     const patch: Partial<RenouvData> = { commercial: draft.commercial, retour: draft.statutRetour, retourTexte: draft.retour, signature: isoVersFr(draft.dateSignature), signeApres: draft.signeApres, dateRelance: isoVersFr(draft.dateRelance) };
-    const cle = r.dossier;
+    const cle = cleL(r);
     setEnvois((e) => ({ ...e, [cle]: "encours" }));
     // MAJ locale immédiate (optimiste) — remplacée par la relecture au prochain chargement.
-    setRows((rows) => rows ? rows.map((x) => x.dossier === cle ? { ...x, renouv: { ...x.renouv, ...patch } } : x) : rows);
+    setRows((rows) => rows ? rows.map((x) => (x.dossier === r.dossier && x.code === r.code) ? { ...x, renouv: { ...x.renouv, ...patch } } : x) : rows);
     try {
-      const rep = await fetch("/api/renouv-update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dossier: cle, feuille: r.relocation ? "Relocations" : "Renouvellements", commercial: patch.commercial ?? "", statutRetour: patch.retour ?? "", retour: patch.retourTexte ?? "", ...(r.relocation ? {} : { dateSignature: draft.dateSignature ?? "", signeApres: patch.signeApres ?? "" }), dateRelance: draft.dateRelance ?? "" }) });
+      const rep = await fetch("/api/renouv-update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dossier: r.dossier, code: r.code, cleLigne: cle, feuille: r.relocation ? "Relocations" : "Renouvellements", commercial: patch.commercial ?? "", statutRetour: patch.retour ?? "", retour: patch.retourTexte ?? "", ...(r.relocation ? {} : { dateSignature: draft.dateSignature ?? "", signeApres: patch.signeApres ?? "" }), dateRelance: draft.dateRelance ?? "" }) });
       if (!rep.ok) throw new Error("HTTP " + rep.status);
       setEnvois((e) => ({ ...e, [cle]: "ok" }));
     } catch { setEnvois((e) => ({ ...e, [cle]: "ko" })); }
@@ -7605,7 +7606,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onAjouter, onResync, majEtat }
     // « 💬 Retour consigné » dans la même carte.
     const retourTxt = (draft.retour || "").trim();
     onAjouter(f.id, { date: "auj.", dateISO: dateParis(), heure: heureParis(), texte: "🔔 Relance renouvellement — " + (f.nomCommercial || f.nom) + " (dossier " + r.dossier + ")" + (retourTxt ? "‖" + retourTxt : ""), type: "tache", echeance: fr, dossierRenouv: r.dossier });
-    setRelances((s) => ({ ...s, [r.dossier]: "ok" }));
+    setRelances((s) => ({ ...s, [cleL(r)]: "ok" }));
   };
   const eur = (n?: number) => (n === undefined || n === null || Number.isNaN(n) ? "—" : Math.round(n).toLocaleString("fr-FR") + " €");
   const ficheDe = (r: LigneRenouv): Entreprise | null => {
@@ -7820,10 +7821,10 @@ function VueRenouvellements({ etat, onOuvreFiche, onAjouter, onResync, majEtat }
                           : <span className="text-slate-400">—</span>}
                         {r.renouv.signature && <span className="whitespace-nowrap text-[10px] font-bold text-emerald-700">✍️ {r.renouv.signature}</span>}
                         <button onClick={() => ouvrirEditeur(r)} title="Remplir le suivi commercial (s'écrit dans le Sheet)"
-                          className={"shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-black " + (edite === r.dossier ? "border-cyan-500 bg-cyan-50 text-cyan-700" : "border-slate-200 text-slate-400 hover:border-cyan-400 hover:text-cyan-600")}>✎</button>
-                        {envois[r.dossier] === "encours" && <span className="text-[9px] font-bold text-cyan-600">⏳</span>}
-                        {envois[r.dossier] === "ok" && <span className="text-[9px] font-black text-emerald-600" title="Enregistré dans le Sheet">✓</span>}
-                        {envois[r.dossier] === "ko" && <span className="text-[9px] font-black text-rose-600" title="Échec d'écriture dans le Sheet — vérifie RENOUV_SCRIPT_URL et le script Apps Script">⚠</span>}
+                          className={"shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-black " + (edite === cleL(r) ? "border-cyan-500 bg-cyan-50 text-cyan-700" : "border-slate-200 text-slate-400 hover:border-cyan-400 hover:text-cyan-600")}>✎</button>
+                        {envois[cleL(r)] === "encours" && <span className="text-[9px] font-bold text-cyan-600">⏳</span>}
+                        {envois[cleL(r)] === "ok" && <span className="text-[9px] font-black text-emerald-600" title="Enregistré dans le Sheet">✓</span>}
+                        {envois[cleL(r)] === "ko" && <span className="text-[9px] font-black text-rose-600" title="Échec d'écriture dans le Sheet — vérifie RENOUV_SCRIPT_URL et le script Apps Script">⚠</span>}
                       </div>
                     </td>
                     <td className="max-w-[150px] truncate px-3 py-1.5 text-slate-600" title={r.contact}>{r.contact || "—"}</td>
@@ -7838,7 +7839,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onAjouter, onResync, majEtat }
                     <td className={`whitespace-nowrap px-3 py-1.5 text-right font-bold ${(r.renouv.empiler ?? 0) < 0 ? "text-emerald-600" : "text-slate-600"}`}>{eur(r.renouv.empiler)}</td>
                     <td className="whitespace-nowrap px-3 py-1.5"><span className={`rounded-full px-2 py-0.5 text-[9.5px] font-bold ${(r.renouv.etatDossier || "").toLowerCase().includes("sain") ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>{r.renouv.etatDossier || "—"}</span></td>
                   </tr>
-                  {edite === r.dossier && draft && (
+                  {edite === cleL(r) && draft && (
                     <tr className="border-t border-cyan-100 bg-cyan-50/50">
                       <td colSpan={14} className="px-4 py-3">
                         <div className="flex flex-wrap items-end gap-3">
@@ -7874,7 +7875,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onAjouter, onResync, majEtat }
                           <datalist id="comm-suggest"><option value="Corentin" /><option value="Nicolas" /></datalist>
                           <div className="flex items-center gap-1.5">
                             <button onClick={() => enregistrerSuivi(r)} className="rounded-xl px-3 py-1.5 text-[11px] font-black text-white shadow-sm" style={{ background: "linear-gradient(135deg,#57c26b,#4f9ee8)" }}>💾 Enregistrer</button>
-                            <button onClick={() => creerRelance(r)} disabled={!draft?.dateRelance} title="Crée une tâche « Relance renouvellement » dans le CRM (agenda + console équipe), à la date de relance choisie — la date part aussi dans le Sheet via Enregistrer" className="rounded-xl border border-cyan-300 bg-cyan-50 px-2.5 py-1.5 text-[11px] font-black text-cyan-700 hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-40">🔔 Relance CRM{relances[r.dossier] === "ok" ? " ✓" : ""}</button>
+                            <button onClick={() => creerRelance(r)} disabled={!draft?.dateRelance} title="Crée une tâche « Relance renouvellement » dans le CRM (agenda + console équipe), à la date de relance choisie — la date part aussi dans le Sheet via Enregistrer" className="rounded-xl border border-cyan-300 bg-cyan-50 px-2.5 py-1.5 text-[11px] font-black text-cyan-700 hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-40">🔔 Relance CRM{relances[cleL(r)] === "ok" ? " ✓" : ""}</button>
                             <button onClick={() => { setEdite(null); setDraft(null); }} className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-black text-slate-500 hover:bg-slate-100">✕</button>
                           </div>
                         </div>
