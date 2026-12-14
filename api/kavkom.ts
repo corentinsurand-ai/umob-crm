@@ -297,6 +297,7 @@ export default async function handler(req: any, res: any) {
             ...pliI("DTSTAMP:" + stampI()), ...pliI("DTSTART;VALUE=DATE:" + dateI(d)),
             ...pliI("SUMMARY:" + escI(("🎯 " + dl.action + " — " + dl.nom).slice(0, 140))),
             ...pliI("DESCRIPTION:" + escI("Action du deal « " + dl.nom + " » — étape : " + dl.etape + (dl.notes ? "\n" + dl.notes : ""))),
+            ...(dl.fait ? pliI("STATUS:CANCELLED") : []),
             "TRANSP:TRANSPARENT", "END:VEVENT");
           nbI++;
         }
