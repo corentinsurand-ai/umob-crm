@@ -4082,7 +4082,7 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
                     dateFr={t.echeance || dateParis()} heure={t.heureEche || t.heure} fait={!!t.fait}
                     lien={{ type: "entreprise", id: e.id }}
                     onOuvre={onOuvre} onFermer={() => setTachePanel(null)}
-                    onModifier={(ti, d, h) => { onMajActivite?.(t, { texte: ti, echeance: d, heure: h }); setTachePanel(null); }}
+                    onModifier={(ti, d, h) => { onMajActivite?.(t, { texte: ti, echeance: d, heureEche: h }); setTachePanel(null); }}
                     onCloturer={() => { onMajActivite?.(t, { fait: true, clotureLe: dateParis() }); setTachePanel(null); }}
                     onRouvrir={() => { onMajActivite?.(t, { fait: false, clotureLe: undefined }); setTachePanel(null); }}
                     onCloturerEtSuivante={(txt, d) => {
@@ -5250,7 +5250,7 @@ function VueAgenda({ etat, onOuvre, onAjouter, onMajActivite, monEmail }: { etat
               heure={ev.heure} fait={!!ev.fait} lien={ev.lien}
               onOuvre={onOuvre} onFermer={() => setTacheOuverte(null)}
               onModifier={(t, d, h) => {
-                onMajActivite(ev.entId, ev.act, { texte: t, echeance: d, heure: h });
+                onMajActivite(ev.entId, ev.act, { texte: t, echeance: d, heureEche: h });
                 setBandeau("✅ Tâche modifiée (le calendrier suit la nouvelle date).");
                 setTacheOuverte(null);
               }}
