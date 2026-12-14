@@ -158,6 +158,20 @@ export async function sauverEtat(etat: unknown): Promise<void> {
   }
 }
 
+// 14/12 — FUSION PAR ID À LA SAUVEGARDE (anti perte en multi-utilisateur) :
+// avant d'écrire une ligne modifiée, on relit la ligne distante et on fusionne
+// les tableaux par id (nous gagnons sur conflit, les entrées distantes
+// inconnues de nous sont CONSERVÉES). Un onglet ouvert en parallèle ne peut
+// plus écraser une fiche/contact créé entre-temps par un collègue.
+// (Limite connue : une suppression chez nous ne supprime pas chez l'autre —
+// la donnée conservée vaut mieux que la donnée perdue.)
+const fusionId = (moi: any[], lui: any[]): any[] => {
+  const m = new Map<string, any>();
+  for (const x of lui || []) if (x && x.id != null) m.set(String(x.id), x);
+  for (const x of moi || []) if (x && x.id != null) m.set(String(x.id), x);
+  return [...m.values()];
+};
+
 async function sauverEtatUneFois(etat: unknown): Promise<void> {
   const { base, shards } = decouperShards(etat);
   const maj = new Date().toISOString();
@@ -166,20 +180,37 @@ async function sauverEtatUneFois(etat: unknown): Promise<void> {
   const shardsChanges = shards.filter((s) => s.empreinte !== memoShards.get(s.id));
   if (!baseChange && !shardsChanges.length) return; // rien n'a changé : zéro écriture
   if (baseChange) {
+    // Fusion de main : on relit la ligne distante et on merge les tableaux par id
+    const { data: dMain } = await supabase.from("crm_etat").select("data").eq("id", "main").limit(1);
+    const dist: any = ((dMain || [])[0] as any)?.data || {};
+    const baseF = {
+      ...dist, ...base,
+      entreprises: [],
+      contacts: fusionId(base.contacts, dist.contacts),
+      deals: fusionId(base.deals, dist.deals),
+      modelesMailDevis: base.modelesMailDevis || dist.modelesMailDevis ? fusionId(base.modelesMailDevis, dist.modelesMailDevis) : undefined,
+      documentsDevis: base.documentsDevis || dist.documentsDevis ? fusionId(base.documentsDevis, dist.documentsDevis) : undefined,
+    };
     const { error: e1 } = await supabase
       .from("crm_etat")
-      .upsert({ id: "main", data: base, maj });
+      .upsert({ id: "main", data: baseF, maj });
     if (e1) throw new Error(e1.message);
   }
   if (shardsChanges.length) {
     const res = await Promise.all(
-      shardsChanges.map((s) => supabase.from("crm_etat").upsert({ id: s.id, data: s.data, maj }))
+      shardsChanges.map(async (s) => {
+        // Fusion du shard : entreprises distantes inconnues de nous conservées
+        const { data: dS } = await supabase.from("crm_etat").select("data").eq("id", s.id).limit(1);
+        const distS: any = ((dS || [])[0] as any)?.data || {};
+        const dataF = { ...distS, entreprises: fusionId(s.data.entreprises, distS.entreprises) };
+        return supabase.from("crm_etat").upsert({ id: s.id, data: dataF, maj });
+      })
     );
     const err = res.find((r) => r.error);
     if (err && err.error) throw new Error(err.error.message);
   }
   // Ménage : supprime les shards qui ne sont plus dans la nouvelle découpe —
-  // uniquement quand la découpe change de taille (plus de scan à chaque save).
+  // uniquement quand la découpe change de taille (plus de scan complet à chaque save).
   if (memoShards.size !== shards.length) {
     const { data: exist, error: e2 } = await supabase
       .from("crm_etat")
