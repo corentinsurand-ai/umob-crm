@@ -264,7 +264,16 @@ export default async function handler(req: any, res: any) {
               ...(hm ? pliI("DTSTART;TZID=Europe/Paris:" + dateI(d) + "T" + hm[1].padStart(2, "0") + hm[2] + "00") : pliI("DTSTART;VALUE=DATE:" + dateI(d))),
               ...pliI("SUMMARY:" + escI(titreI)),
               ...pliI("DESCRIPTION:" + escI("Tâche CRM U'mob — fiche : " + ((e as any).nomCommercial || (e as any).nom || "") + "\n" + (ac.texte || ""))),
-              "TRANSP:TRANSPARENT", "END:VEVENT");
+              // 14/12 — TÂCHE HORODATÉE (heureEche) : événement bloquant +
+              // RAPPEL à l'heure prévue (VALARM au début de l'événement).
+              // Sans heure prévue : journée entière, aucun rappel inventé.
+              ...(hm
+                ? [...pliI("TRANSP:OPAQUE"),
+                   ...pliI("BEGIN:VALARM"), "ACTION:DISPLAY",
+                   ...pliI("DESCRIPTION:" + escI("Rappel : " + titreI)),
+                   "TRIGGER:PT0M", "END:VALARM",
+                   "END:VEVENT"]
+                : [ "TRANSP:TRANSPARENT", "END:VEVENT" ]);
             nbI++;
           }
         }
