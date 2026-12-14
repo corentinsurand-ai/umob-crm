@@ -7589,6 +7589,20 @@ function VueRenouvellements({ etat, onOuvreFiche, onAjouter, onResync, majEtat }
     setEnvois((e) => ({ ...e, [cle]: "encours" }));
     // MAJ locale immédiate (optimiste) — remplacée par la relecture au prochain chargement.
     setRows((rows) => rows ? rows.map((x) => (x.dossier === r.dossier && x.code === r.code) ? { ...x, renouv: { ...x.renouv, ...patch } } : x) : rows);
+    // 14/12 — le suivi est AUSSI consigné dans la fiche du client (timeline), en
+    // plus de l'écriture dans le Sheet. PAS de dossierRenouv ici : supprimer
+    // cette note ne doit jamais effacer la Date de relance du Sheet (cette clé
+    // est réservée aux tâches 🔔 de relance).
+    const fSuivi = ficheDe(r);
+    if (fSuivi) {
+      const morceaux: string[] = [];
+      if (draft.commercial) morceaux.push("Commercial : " + draft.commercial);
+      if (draft.statutRetour) morceaux.push("Statut : " + draft.statutRetour);
+      if (draft.retour) morceaux.push("Retour : " + draft.retour);
+      if (draft.dateSignature) morceaux.push("Signé le " + isoVersFr(draft.dateSignature) + (draft.signeApres ? " (après le loyer n° " + draft.signeApres + ")" : ""));
+      if (draft.dateRelance) morceaux.push("Relance prévue le " + isoVersFr(draft.dateRelance));
+      onAjouter(fSuivi.id, { date: "auj.", dateISO: dateParis(), heure: heureParis(), texte: "🔄 Suivi renouvellement — " + (fSuivi.nomCommercial || fSuivi.nom) + " (dossier " + r.dossier + ")" + (morceaux.length ? "‖" + morceaux.join(" · ") : ""), type: "note" });
+    }
     try {
       const rep = await fetch("/api/renouv-update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dossier: r.dossier, code: r.code, cleLigne: cle, feuille: r.relocation ? "Relocations" : "Renouvellements", commercial: patch.commercial ?? "", statutRetour: patch.retour ?? "", retour: patch.retourTexte ?? "", ...(r.relocation ? {} : { dateSignature: draft.dateSignature ?? "", signeApres: patch.signeApres ?? "" }), dateRelance: draft.dateRelance ?? "" }) });
       if (!rep.ok) throw new Error("HTTP " + rep.status);
