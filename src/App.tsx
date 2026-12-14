@@ -2722,7 +2722,7 @@ function ComposerActivites({ onAjouter, contacts, deals, onOuvrirDevis }: {
   // heure (optionnelle) via le sélecteur natif du navigateur — plus de saisie
   // libre « ex. 15/10 » sujette aux fautes de frappe.
   const [calOuvert, setCalOuvert] = useState(false);
-  const [heureEche, setHeureEche] = useState("");
+  const [heureEche, setHeureEche] = useState("09:00"); // 14/12 : pré-rempli pour que les tâches partent avec une heure de rappel (flux ICS Outlook)
   // Liens optionnels de l'activité vers un contact / un deal de l'entreprise.
   const [contactId, setContactId] = useState("");
   const [dealId, setDealId] = useState("");
@@ -2738,7 +2738,7 @@ function ComposerActivites({ onAjouter, contacts, deals, onOuvrirDevis }: {
   const ajouter = () => {
     const t = texte.trim();
     if (!t || !typeSel) return;
-    onAjouter(typeSel, t, echeance.trim() || undefined, dateRea.trim() || undefined, { contactId: contactId || undefined, dealId: dealId || undefined }, heureEche.trim() || undefined);
+    onAjouter(typeSel, t, echeance.trim() || undefined, dateRea.trim() || undefined, { contactId: contactId || undefined, dealId: dealId || undefined }, (typeSel === "tache" || typeSel === "reunion") ? (heureEche.trim() || undefined) : undefined);
     fermer();
   };
 
