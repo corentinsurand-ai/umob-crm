@@ -230,6 +230,7 @@ export default async function handler(req: any, res: any) {
         if (!SUP || !KEY) { res.status(500).json({ ok: false, erreur: "variables Supabase absentes" }); return; }
         const mailF = String(urlI.searchParams.get("mail") || "").trim().toLowerCase();
         const strict = urlI.searchParams.get("strict") === "1";
+        const closI = urlI.searchParams.get("clos") === "1"; // 14/12 : tâches clôturées = STATUS:CANCELLED (barrées) au lieu de disparaître
         const { etat: etI } = await lireEtat(SUP, KEY);
         // Date d'échéance : "jj/mm/aaaa" ou ISO — jamais d'invention, on saute.
         const parseEch = (s: any): Date | null => {
@@ -263,7 +264,7 @@ export default async function handler(req: any, res: any) {
         let nbI = 0;
         for (const e of etI.entreprises || []) {
           for (const ac of (e as any).activites || []) {
-            if (!ac || !ac.echeance || ac.fait) continue;
+            if (!ac || !ac.echeance || (ac.fait && !closI)) continue;
             if (ac.type !== "tache" && ac.type !== "reunion") continue;
             if (!auteurOk(ac.auteur)) continue;
             const d = parseEch(ac.echeance); if (!d || d.getTime() < limite) continue;
@@ -277,6 +278,7 @@ export default async function handler(req: any, res: any) {
               // 14/12 — TÂCHE HORODATÉE (heureEche) : événement bloquant +
               // RAPPEL à l'heure prévue (VALARM au début de l'événement).
               // Sans heure prévue : journée entière, aucun rappel inventé.
+              ...(ac.fait ? pliI("STATUS:CANCELLED") : []),
               ...(hm
                 ? [...pliI("TRANSP:OPAQUE"),
                    ...pliI("BEGIN:VALARM"), "ACTION:DISPLAY",
@@ -288,7 +290,7 @@ export default async function handler(req: any, res: any) {
           }
         }
         for (const dl of etI.deals || []) {
-          if (!dl || !dl.echeance || dl.fait || !dl.action) continue;
+          if (!dl || !dl.echeance || (dl.fait && !closI) || !dl.action) continue;
           if (!auteurOk(dl.auteur)) continue;
           const d = parseEch(dl.echeance); if (!d || d.getTime() < limite) continue;
           lignesI.push(...pliI("BEGIN:VEVENT"), ...pliI("UID:crm-deal-" + dl.id + "-" + String(dl.echeance).replace(/\W/g, "")),
