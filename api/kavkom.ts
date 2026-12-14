@@ -282,6 +282,7 @@ export default async function handler(req: any, res: any) {
         lignesI.push("END:VCALENDAR");
         res.setHeader("Content-Type", "text/calendar; charset=utf-8");
         res.setHeader("Cache-Control", "public, max-age=300");
+        res.setHeader("Content-Disposition", "inline; filename=\"agenda-crm-umob.ics\"");
         res.status(200).send(lignesI.join("\r\n"));
         return;
       }
