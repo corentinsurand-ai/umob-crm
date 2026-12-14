@@ -6598,7 +6598,7 @@ export default function App() {
   const supprimerActivite = (id: string, ev: Activite) => {
     // Une tâche « Relance renouvellement » supprimée → on efface la Date de
     // relance du dossier dans le Sheet (mise à jour partielle).
-    if (ev.dossierRenouv) fetch("/api/renouv-update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dossier: ev.dossierRenouv, dateRelance: "" }) }).catch(() => {});
+    if (ev.dossierRenouv) fetch("/api/renouv-update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dossier: ev.dossierRenouv, code: ev.codeRenouv || "", dateRelance: "" }) }).catch(() => {});
     setEtat((s) => ({ ...s, entreprises: s.entreprises.map((x) => (x.id === id ? { ...x, activites: x.activites.filter((a) => a !== ev) } : x)) }));
   };
 
@@ -6608,7 +6608,7 @@ export default function App() {
   const majActivite = (id: string, ev: Activite, patch: Partial<Activite>) => {
     // Une tâche « Relance renouvellement » qu'on VALIDE (fait) → on efface la
     // Date de relance du dossier dans le Sheet (mise à jour partielle).
-    if (ev.dossierRenouv && patch.fait && !ev.fait) fetch("/api/renouv-update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dossier: ev.dossierRenouv, dateRelance: "" }) }).catch(() => {});
+    if (ev.dossierRenouv && patch.fait && !ev.fait) fetch("/api/renouv-update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dossier: ev.dossierRenouv, code: ev.codeRenouv || "", dateRelance: "" }) }).catch(() => {});
     setEtat((s) => ({ ...s, entreprises: s.entreprises.map((x) => (x.id === id ? { ...x, activites: x.activites.map((a) => (a === ev ? { ...a, ...patch } : a)) } : x)) }));
   };
 
@@ -7605,7 +7605,7 @@ function VueRenouvellements({ etat, onOuvreFiche, onAjouter, onResync, majEtat }
     // derrière le séparateur ‖ → la timeline l'affiche en sous-bloc grisé
     // « 💬 Retour consigné » dans la même carte.
     const retourTxt = (draft.retour || "").trim();
-    onAjouter(f.id, { date: "auj.", dateISO: dateParis(), heure: heureParis(), texte: "🔔 Relance renouvellement — " + (f.nomCommercial || f.nom) + " (dossier " + r.dossier + ")" + (retourTxt ? "‖" + retourTxt : ""), type: "tache", echeance: fr, dossierRenouv: r.dossier });
+    onAjouter(f.id, { date: "auj.", dateISO: dateParis(), heure: heureParis(), texte: "🔔 Relance renouvellement — " + (f.nomCommercial || f.nom) + " (dossier " + r.dossier + ")" + (retourTxt ? "‖" + retourTxt : ""), type: "tache", echeance: fr, dossierRenouv: r.dossier, codeRenouv: r.code });
     setRelances((s) => ({ ...s, [cleL(r)]: "ok" }));
   };
   const eur = (n?: number) => (n === undefined || n === null || Number.isNaN(n) ? "—" : Math.round(n).toLocaleString("fr-FR") + " €");
