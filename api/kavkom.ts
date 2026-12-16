@@ -891,7 +891,9 @@ export default async function handler(req: any, res: any) {
   const sens = entrant ? "entrant" : "sortant";
   const numAffiche = formaterTelFr(numeroClient);
   const extAppel = String(d.referenced_extension ?? d.caller_extension ?? (String(d.direction || "").toLowerCase() === "inbound" ? (d.destination_number ?? "") : "")).replace(/\D/g, "");
-  const auteurAppel = EXT_AUTEUR.get(extAppel) || undefined;
+  // 16/12 : tant que tous les appels passent par une seule ligne, on attribue tout à KAVKOM_AUTEUR_DEFAUT (marine.leca@umob.fr par défaut). Quand les extensions perso existeront, EXT_AUTEUR gagnera.
+  const AUTEUR_DEFAUT = (env.KAVKOM_AUTEUR_DEFAUT || "marine.leca@umob.fr").trim().toLowerCase();
+  const auteurAppel = EXT_AUTEUR.get(extAppel) || (AUTEUR_DEFAUT || undefined);
   if (auteurAppel) console.log("Appel attribué à", auteurAppel, "via extension", extAppel);
   const act: any = {
     date, dateISO, heure: heureTxt, type: "appel", appelId, auteur: auteurAppel,
