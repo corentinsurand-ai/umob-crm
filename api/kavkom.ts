@@ -207,6 +207,9 @@ export default async function handler(req: any, res: any) {
   const NOS_NUMEROS: string[] = (env.KAVKOM_NOS_NUMEROS || "").split(",").map((s: string) => s.replace(/\D/g, "")).filter(Boolean);
   const epureNom = (s: any) => String(s || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
   const NOS_NOMS: string[] = (env.KAVKOM_NOS_NOMS || "Corentin Surand").split(",").map(epureNom).filter(Boolean);
+  // 15/12 : mapping extension Kavkom → e-mail CRM (ex. "901=corentin.surand@umob.fr,902=nicolas.surand@umob.fr")
+  // sert à attribuer l'appel (activité) à la bonne personne (auteur), donc au bon agenda/calendrier Outlook.
+  const EXT_AUTEUR = new Map<string, string>((env.KAVKOM_EXTENSIONS || "").split(",").map((s: string) => s.split("=")).filter((p: string[]) => p.length === 2 && p[0].trim()).map((p: string[]) => [p[0].trim(), p[1].trim().toLowerCase()]));
   // Un membre de l'équipe U'mob (qui se présente au téléphone) ne doit JAMAIS devenir un contact client
   const estEquipe = (p: any, n: any): boolean => {
     const c = epureNom(String(p || "") + " " + String(n || "")).trim();
@@ -887,8 +890,11 @@ export default async function handler(req: any, res: any) {
   const dureeTxt = duration ? Math.max(1, Math.round(duration / 60)) + " min" : "";
   const sens = entrant ? "entrant" : "sortant";
   const numAffiche = formaterTelFr(numeroClient);
+  const extAppel = String(d.referenced_extension ?? d.caller_extension ?? (String(d.direction || "").toLowerCase() === "inbound" ? (d.destination_number ?? "") : "")).replace(/\D/g, "");
+  const auteurAppel = EXT_AUTEUR.get(extAppel) || undefined;
+  if (auteurAppel) console.log("Appel attribué à", auteurAppel, "via extension", extAppel);
   const act: any = {
-    date, dateISO, heure: heureTxt, type: "appel", appelId,
+    date, dateISO, heure: heureTxt, type: "appel", appelId, auteur: auteurAppel,
     texte: "📞 Appel " + sens + (numeroClient ? (entrant ? " de " : " vers ") + numAffiche : "") + (dureeTxt ? " · " + dureeTxt : "") + (duration === 0 ? " · appel sans réponse" : "") + (transcription ? "" : " (transcription en attente)"),
     numeroAppel: formaterTelFr(numeroClient), directionAppel: sens, dureeAppel: dureeTxt,
   };
