@@ -226,6 +226,28 @@ export default async function handler(req: any, res: any) {
     // INBOUND_EMAIL_SECRET ou KAVKOM_WEBHOOK_SECRET) — pas de nouvelle variable.
     try {
       const urlI = new URL(req.url || "/", "http://localhost");
+      // 16/12 : export CSV des contacts du CRM, importable dans Kavkom (CRM Kavkom → Importer).
+      // GET /api/kavkom?contacts=csv&cle=<ICS_SECRET|INBOUND_EMAIL_SECRET|KAVKOM_WEBHOOK_SECRET>
+      if (urlI.searchParams.get("contacts") === "csv") {
+        const secC = String(urlI.searchParams.get("cle") || "");
+        const autoriseC = [env.ICS_SECRET, env.INBOUND_EMAIL_SECRET, env.KAVKOM_WEBHOOK_SECRET].some((v) => v && v === secC);
+        if (!autoriseC) { res.status(403).json({ ok: false, erreur: "cle invalide" }); return; }
+        if (!SUP || !KEY) { res.status(500).json({ ok: false, erreur: "variables Supabase absentes" }); return; }
+        const stC = await lireEtat(SUP, KEY);
+        const entsC: any[] = stC.etat?.entreprises || [];
+        const nomEnt = new Map<string, string>(); for (const e of entsC) nomEnt.set(e.id, e.nomCommercial || e.nom || "");
+        const csvTxt = (v: any) => { const s = String(v ?? ""); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+        const lignes = ["prenom,nom,email,telephone,role,entreprise"];
+        for (const c of (stC.etat?.contacts || [])) {
+          const ents = (c.entrepriseIds || []).map((id: string) => nomEnt.get(id) || "").filter(Boolean).join("; ");
+          lignes.push([c.prenom, c.nom, c.email, c.tel, c.role, ents].map(csvTxt).join(","));
+        }
+        const body = "\ufeff" + lignes.join("\r\n");
+        res.setHeader("Content-Type", "text/csv; charset=utf-8");
+        res.setHeader("Content-Disposition", 'attachment; filename="contacts-crm-umob.csv"');
+        res.status(200).send(body);
+        return;
+      }
       if (urlI.searchParams.get("ics")) {
         const secI = String(urlI.searchParams.get("cle") || "");
         const autorise = [env.ICS_SECRET, env.INBOUND_EMAIL_SECRET, env.KAVKOM_WEBHOOK_SECRET].some((v) => v && v === secI);
