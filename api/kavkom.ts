@@ -416,7 +416,7 @@ export default async function handler(req: any, res: any) {
       } catch (e: any) { diag.replay = { erreur: String(e).slice(0, 200) }; }
     }
     return if (urlReq2.searchParams.get("taches") === "1") {
-        const stT = await lireEtat(SUP, KEY);
+        const stT = { etat: etatC }; // 17/12 : réutilise la lecture déjà faite par le diag (pas de 2e lireEtat)
         const liste: any[] = [];
         for (const e of stT.etat?.entreprises || []) for (const a of e.activites || []) {
           if (a.type === "tache" || a.type === "reunion") liste.push({ ent: e.nomCommercial || e.nom, id: e.id, act: a.id, texte: String(a.texte || "").slice(0, 80), echeance: a.echeance || null, heureEche: a.heureEche || null, fait: !!a.fait, auteur: a.auteur || null, maj: a.maj || null, dateISO: a.dateISO || null });
