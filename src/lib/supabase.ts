@@ -265,7 +265,9 @@ async function sauverEtatUneFois(etat: unknown): Promise<void> {
       .from("crm_etat")
       .select("id")
       .like("id", "ent-%");
-    if (!e2 && exist && exist.length) {
+    // 17/12 garde-fou : si le serveur contient PLUS de shards que notre découpe,
+    // notre état local est incomplet (chargement partiel) -> on ne supprime RIEN.
+    if (!e2 && exist && exist.length && exist.length <= shards.length) {
       const gards = new Set(shards.map((s) => s.id));
       const stale = (exist as { id: string }[]).map((x) => x.id).filter((id) => !gards.has(id));
       if (stale.length) await supabase.from("crm_etat").delete().in("id", stale);
