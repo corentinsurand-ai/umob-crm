@@ -152,9 +152,19 @@ export async function chargerEtat(): Promise<unknown | null> {
 /** Sauvegarde avec RETRY : la 1re tentative peut échouer sur un timeout
  * passager (57014) — on retente UNE fois avant d'abandonner. */
 export async function sauverEtat(etat: unknown): Promise<void> {
+  // 17/12 : sur erreur d'auth (JWT expiré -> 401/403 RLS, cas fréquent d'un compte
+  // resté ouvert longtemps), on tente un refreshSession() puis on réessaie.
+  // 4 tentatives avec backoff. Sans ça, la sauvegarde échouait en silence et la
+  // modification disparaissait au rechargement.
   for (let essai = 0; ; essai++) {
     try { return await sauverEtatUneFois(etat); }
-    catch (e) { if (essai >= 1) throw e; await new Promise((r) => setTimeout(r, 900)); }
+    catch (e) {
+      const msg = String((e as any)?.message || e).toLowerCase();
+      const authErr = /jwt|token|expired|401|403|row-level|row level security|not authorized|invalid api key/.test(msg);
+      if (authErr) { try { await supabase.auth.refreshSession(); } catch { /* le retry dira */ } }
+      if (essai >= 3) throw e;
+      await new Promise((r) => setTimeout(r, 900 * (essai + 1)));
+    }
   }
 }
 
