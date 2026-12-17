@@ -94,6 +94,19 @@ export function initEmpreinte(etat: unknown): void {
 
 /** Charge l'état complet du CRM (main + shards fusionnés). Retourne null si la base est encore vide. */
 export async function chargerEtat(): Promise<unknown | null> {
+  // 17/12 : si le token a expiré, on le refresh une fois avant de lire (sinon écran d'erreur au chargement)
+  try { return await chargerEtatUneFois(); }
+  catch (e) {
+    const msg = String((e as any)?.message || e).toLowerCase();
+    if (/jwt|token|expired|401|403|row-level|not authorized/.test(msg)) {
+      try { await supabase.auth.refreshSession(); } catch { /* on retente quand même */ }
+      return await chargerEtatUneFois();
+    }
+    throw e;
+  }
+}
+
+async function chargerEtatUneFois(): Promise<unknown | null> {
   // ⚠️ L'ancienne lecture unique `.or("id.eq.main,id.like.ent-%")` ramenait la
   // ligne main + TOUS les shards dans UN SEUL flux de plusieurs Mo : à mesure
   // que la base grossissait, Supabase a commencé à répondre 500 par
