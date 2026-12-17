@@ -354,7 +354,7 @@ export default async function handler(req: any, res: any) {
       }
     } catch (e: any) { return res.status(200).json({ ok: false, erreur: String(e).slice(0, 200) }); }
     // ── DIAGNOSTIC : variables + appels déjà consignés dans le CRM (replay) ──
-    const diag: any = { ok: true, service: "kavkom-webhook-diag", variables: {
+    const diag: any = { ok: true, service: "kavkom-webhook-diag", taches: undefined as any;, variables: {
       SUPABASE_URL: !!SUP, SUPABASE_SERVICE_ROLE_KEY: !!KEY, MISTRAL_API_KEY: !!MIST,
       KAVKOM_WEBHOOK_SECRET: !!SECRET_WHH, KAVKOM_NOS_NUMEROS: !!env.KAVKOM_NOS_NUMEROS, KAVKOM_NOS_NOMS: !!env.KAVKOM_NOS_NOMS,
     }, etapes: [] };
@@ -401,7 +401,8 @@ export default async function handler(req: any, res: any) {
       } catch (e: any) { diag.noteCRM = "lecture CRM impossible: " + String(e).slice(0, 120); }
     } else { diag.erreur = "SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY manquantes"; }
     // ── REPLAY : ?cdr_uuid=...&replay=1 → relance le pipeline IA sur cet appel ──
-    const urlReq = new URL(req.url || "/", "http://localhost");
+    const urlReq2 = new URL(req.url || "/", "http://localhost");
+  const urlReq = new URL(req.url || "/", "http://localhost");
     const pid = (urlReq.searchParams.get("cdr_uuid") || "").trim();
     if (pid && urlReq.searchParams.get("replay")) {
       try {
@@ -414,7 +415,17 @@ export default async function handler(req: any, res: any) {
         diag.replay = { statut: rep.status, corps: (await rep.text()).slice(0, 2000) };
       } catch (e: any) { diag.replay = { erreur: String(e).slice(0, 200) }; }
     }
-    return res.status(200).json(diag);
+    return if (urlReq2.searchParams.get("taches") === "1") {
+        const stT = await lireEtat(SUP, KEY);
+        const liste: any[] = [];
+        for (const e of stT.etat?.entreprises || []) for (const a of e.activites || []) {
+          if (a.type === "tache" || a.type === "reunion") liste.push({ ent: e.nomCommercial || e.nom, id: e.id, act: a.id, texte: String(a.texte || "").slice(0, 80), echeance: a.echeance || null, heureEche: a.heureEche || null, fait: !!a.fait, auteur: a.auteur || null, maj: a.maj || null, dateISO: a.dateISO || null });
+        }
+        liste.sort((x, y) => String(y.maj || y.echeance || "").localeCompare(String(x.maj || x.echeance || "")));
+        diag.taches = liste.slice(0, 300);
+        diag.nbTaches = liste.length;
+      }
+      return res.status(200).json(diag);
   }
 
   // ── CLICK-TO-CALL (« 📞 Appeler » du CRM) : POST JSON { action:"appeler",
