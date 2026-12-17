@@ -188,10 +188,33 @@ export async function sauverEtat(etat: unknown): Promise<void> {
 // plus écraser une fiche/contact créé entre-temps par un collègue.
 // (Limite connue : une suppression chez nous ne supprime pas chez l'autre —
 // la donnée conservée vaut mieux que la donnée perdue.)
+// 17/12 : résolution de conflit par timestamp maj — si les deux versions ont un
+// champ maj, c'est la PLUS RÉCENTE qui gagne (et plus « nous » systématiquement) :
+// un onglet ouvert en parallèle avec une vieille date ne peut plus écraser la
+// modif récente d'un collègue.
 const fusionId = (moi: any[], lui: any[]): any[] => {
   const m = new Map<string, any>();
   for (const x of lui || []) if (x && x.id != null) m.set(String(x.id), x);
-  for (const x of moi || []) if (x && x.id != null) m.set(String(x.id), x);
+  for (const x of moi || []) if (x && x.id != null) {
+    const k = String(x.id);
+    const old = m.get(k);
+    if (old && old.maj && x.maj && String(old.maj) >= String(x.maj)) continue;
+    m.set(k, x);
+  }
+  return [...m.values()];
+};
+// Fusion des entreprises : champs par défaut « nous », mais les ACTIVITÉS sont
+// fusionnées par id (avec maj) pour ne pas perdre une tâche modifiée ailleurs.
+const fusionEntreprises = (moi: any[], lui: any[]): any[] => {
+  const m = new Map<string, any>();
+  for (const x of lui || []) if (x && x.id != null) m.set(String(x.id), x);
+  for (const x of moi || []) if (x && x.id != null) {
+    const k = String(x.id);
+    const old = m.get(k);
+    if (!old) { m.set(k, x); continue; }
+    if (old.maj && x.maj && String(old.maj) >= String(x.maj)) continue;
+    m.set(k, { ...old, ...x, activites: fusionId(x.activites || [], old.activites || []) });
+  }
   return [...m.values()];
 };
 
@@ -225,7 +248,7 @@ async function sauverEtatUneFois(etat: unknown): Promise<void> {
         // Fusion du shard : entreprises distantes inconnues de nous conservées
         const { data: dS } = await supabase.from("crm_etat").select("data").eq("id", s.id).limit(1);
         const distS: any = ((dS || [])[0] as any)?.data || {};
-        const dataF = { ...distS, entreprises: fusionId(s.data.entreprises, distS.entreprises) };
+        const dataF = { ...distS, entreprises: fusionEntreprises(s.data.entreprises, distS.entreprises) };
         return supabase.from("crm_etat").upsert({ id: s.id, data: dataF, maj });
       })
     );
