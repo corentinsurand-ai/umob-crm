@@ -198,7 +198,9 @@ const fusionId = (moi: any[], lui: any[]): any[] => {
   for (const x of moi || []) if (x && x.id != null) {
     const k = String(x.id);
     const old = m.get(k);
-    if (old && old.maj && x.maj && String(old.maj) >= String(x.maj)) continue;
+    // 17/12 : un maj, même d'un seul côté, gagne (le plus récent). Sans maj des deux côtés, « nous » gagne (comportement historique).
+    if (old && x.maj && (!old.maj || String(x.maj) > String(old.maj))) { m.set(k, x); continue; }
+    if (old && old.maj && !x.maj) continue; // l'autre a un maj plus récent (ou maj), nous n'avons rien de récent
     m.set(k, x);
   }
   return [...m.values()];
@@ -212,7 +214,8 @@ const fusionEntreprises = (moi: any[], lui: any[]): any[] => {
     const k = String(x.id);
     const old = m.get(k);
     if (!old) { m.set(k, x); continue; }
-    if (old.maj && x.maj && String(old.maj) >= String(x.maj)) continue;
+    if (x.maj && (!old.maj || String(x.maj) > String(old.maj))) { m.set(k, { ...old, ...x, activites: fusionId(x.activites || [], old.activites || []) }); continue; }
+    if (old.maj && !x.maj) continue;
     m.set(k, { ...old, ...x, activites: fusionId(x.activites || [], old.activites || []) });
   }
   return [...m.values()];
