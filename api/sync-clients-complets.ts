@@ -203,6 +203,17 @@ export default async function handler(req: any, res: any) {
     const supabaseUrl = process.env.SUPABASE_URL || "";
     const supaKey = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 
+    // 17/12 : diag lecture seule des taches (investigation dates perdues) — GET ?test=taches
+    if (q.get("test") === "taches") {
+      if (!supabaseUrl || !supaKey) return res.status(503).json({ erreur: "env manquante" });
+      const { etat } = await lireEtat(supabaseUrl, supaKey);
+      const liste: any[] = [];
+      for (const e of etat?.entreprises || []) for (const a of e.activites || []) {
+        if (a.type === "tache" || a.type === "reunion") liste.push({ ent: e.nomCommercial || e.nom, texte: String(a.texte || "").slice(0, 80), echeance: a.echeance || null, heureEche: a.heureEche || null, fait: !!a.fait, auteur: a.auteur || null, maj: a.maj || null, dateISO: a.dateISO || null });
+      }
+      liste.sort((x, y) => String(y.maj || y.echeance || "").localeCompare(String(x.maj || x.echeance || "")));
+      return res.status(200).json({ ok: true, nb: liste.length, taches: liste.slice(0, 200) });
+    }
     if (q.get("test") === "etat") {
       if (!supabaseUrl || !supaKey) return res.status(503).json({ erreur: "env manquante" });
       const { etat, nbShards } = await lireEtat(supabaseUrl, supaKey);
