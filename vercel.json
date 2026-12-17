@@ -1,6 +1,7 @@
 {
   "functions": {
     "api/poll-emails.ts": { "maxDuration": 60 },
+    "api/kavkom.ts": { "maxDuration": 60 },
     "api/sync-clients-complets.ts": { "maxDuration": 60 }
   }
 }
