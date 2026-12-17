@@ -3680,7 +3680,7 @@ function FicheEntreprise({ etat, id, onRetour, onOuvre, onOuvreFiche, onActivite
     // dateISO = date de réalisation réelle (transmise par le composer) ; on garde
     // aussi le libellé court cohérent (« auj. » si réalisé aujourd'hui, sinon jj/mm).
     const estAuj = dateRea === dateParis();
-    onActivite(e.id, { date: dateRea ? (estAuj ? "auj." : dateRea.slice(0, 5)) : "auj.", texte, type, echeance, heureEche, dateISO: dateRea || dateParis(), heure: heureParis(), contactId: lien?.contactId, dealId: lien?.dealId });
+    onActivite(e.id, { date: dateRea ? (estAuj ? "auj." : dateRea.slice(0, 5)) : "auj.", texte, type, echeance, heureEche, dateISO: dateRea || dateParis(), heure: heureParis(), contactId: lien?.contactId, dealId: lien?.dealId , maj: new Date().toISOString() });
   };
   // ── Devis PDF importés (ancienne matrice Excel) : lecture du fichier en
   //    base64 (FileReader), plafond 2 Mo, ajout à la fiche via onModifie et
@@ -6623,7 +6623,7 @@ export default function App() {
     // Une tâche « Relance renouvellement » qu'on VALIDE (fait) → on efface la
     // Date de relance du dossier dans le Sheet (mise à jour partielle).
     if (ev.dossierRenouv && patch.fait && !ev.fait) fetch("/api/renouv-update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dossier: ev.dossierRenouv, code: ev.codeRenouv || "", dateRelance: "" }) }).catch(() => {});
-    setEtat((s) => ({ ...s, entreprises: s.entreprises.map((x) => (x.id === id ? { ...x, activites: x.activites.map((a) => (a === ev ? { ...a, ...patch } : a)) } : x)) }));
+    setEtat((s) => ({ ...s, entreprises: s.entreprises.map((x) => (x.id === id ? { ...x, activites: x.activites.map((a) => (a === ev ? { ...a, ...patch, maj: new Date().toISOString() } : a)) // 17/12 : maj par activité pour la fusion « plus récent gagne » } : x)) }));
   };
 
   // Édition directe depuis le panneau « À propos » de la fiche entreprise :
