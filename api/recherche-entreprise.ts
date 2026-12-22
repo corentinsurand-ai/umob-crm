@@ -49,7 +49,6 @@ export default async function handler(req: any, res: any) {
       if (rep2.ok) {
         const js2 = JSON.parse(body2);
         if (q.get("debug") === "1") return res.status(200).json({ source: "ods", raw: js2 });
-        const enseignes = [x0(x.enseigne1etablissement), x0(x.enseigne2etablissement), x0(x.enseigne3etablissement)].filter(Boolean);
         const results = (js2.results || []).map((x: any) => {
           const den = String(x.denominationunitelegale || "");
           const ens = String(x.enseigne1etablissement || x.denominationusuelleetablissement || "");
