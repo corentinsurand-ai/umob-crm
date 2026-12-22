@@ -32,7 +32,7 @@ export default async function handler(req: any, res: any) {
     // (2) Secours : OpenDataSoft (base SIRENE v3 INSEE, gratuite, sans clé)
     try {
       const where = estSiren ? "siren='" + terme + "'" : "denominationunitelegale LIKE '%" + terme.toUpperCase().replace(/'/g, "") + "%'";
-      const ods = "https://public.opendatasoft.com/api/explore/v2.1/catalog/datasets/sirene_v3/records?where=" + encodeURIComponent(where) + "&limit=" + per + "&select=*";
+      const ods = "https://insee.opendatasoft.com/api/explore/v2.1/catalog/datasets/sirene_v3/records?where=" + encodeURIComponent(where) + "&limit=" + per + "&select=*";
       const ctrl2 = new AbortController();
       const to2 = setTimeout(() => ctrl2.abort(), 10000);
       const rep2 = await fetch(ods, { signal: ctrl2.signal, headers: { Accept: "application/json" } });
