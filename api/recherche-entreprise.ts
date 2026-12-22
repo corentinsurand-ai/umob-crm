@@ -1,6 +1,10 @@
 // ── /api/recherche-entreprise — proxy vers l'API publique Recherche d'entreprises (DINUM) ──
 // GET ?q=<siren ou nom>&per_page=5  → même JSON que l'API amont { results: [...] }
 // Appel serveur (Vercel) au lieu du navigateur : évite les erreurs réseau/CORS côté client.
+const x0 = (v: any) => String(v || "").trim();
+function enseignesOf(x: any): string[] {
+  return [x0(x.enseigne1etablissement), x0(x.enseigne2etablissement), x0(x.enseigne3etablissement)].filter(Boolean);
+}
 export default async function handler(req: any, res: any) {
   try {
     const q = new URL(req.url || "/", "http://localhost").searchParams;
@@ -31,7 +35,10 @@ export default async function handler(req: any, res: any) {
     }
     // (2) Secours : OpenDataSoft (base SIRENE v3 INSEE, gratuite, sans clé)
     try {
-      const where = estSiren ? "siren='" + terme + "'" : "denominationunitelegale LIKE '%" + terme.toUpperCase().replace(/'/g, "") + "%'";
+      const T = terme.toUpperCase().replace(/'/g, "");
+      const where = estSiren
+        ? "siren='" + terme + "' AND etablissementsiege='oui'"
+        : "etablissementsiege='oui' AND (denominationunitelegale LIKE '%" + T + "%' OR enseigne1etablissement LIKE '%" + T + "%' OR denominationusuelle1unitelegale LIKE '%" + T + "%')";
       const ods = "https://public.opendatasoft.com/api/explore/v2.1/catalog/datasets/economicref-france-sirene-v3/records?where=" + encodeURIComponent(where) + "&limit=" + per + "&select=*";
       const ctrl2 = new AbortController();
       const to2 = setTimeout(() => ctrl2.abort(), 10000);
@@ -42,23 +49,29 @@ export default async function handler(req: any, res: any) {
       if (rep2.ok) {
         const js2 = JSON.parse(body2);
         if (q.get("debug") === "1") return res.status(200).json({ source: "ods", raw: js2 });
-        const results = (js2.results || []).map((x: any) => ({
-          siren: String(x.siren || ""),
-          denomination: String(x.denominationunitelegale || ""),
-          nom_complet: String(x.denominationunitelegale || "") + (x.enseigne ? " (" + x.enseigne + ")" : ""),
-          enseigne: String(x.enseigne || ""),
-          etat_administratif: String(x.etatadministratifunitelegale || "A"),
-          section_activite_principale: String(x.activiteprincipaleunitelegale || "").slice(0, 1),
-          activite_principale: String(x.activiteprincipaleunitelegale || ""),
-          siege: {
-            nom_commercial: String(x.enseigne || ""),
-            liste_enseignes: x.enseigne ? [String(x.enseigne)] : [],
-            adresse: [x.numeroetvoieetablissement, x.complementadresseetablissement, x.codepostaletablissement, x.libellecommuneetablissement].filter(Boolean).join(" "),
-            code_postal: String(x.codepostaletablissement || ""),
-            libelle_commune: String(x.libellecommuneetablissement || ""),
-          },
-          dirigeants: [],
-        }));
+        const enseignes = [x0(x.enseigne1etablissement), x0(x.enseigne2etablissement), x0(x.enseigne3etablissement)].filter(Boolean);
+        const results = (js2.results || []).map((x: any) => {
+          const den = String(x.denominationunitelegale || "");
+          const ens = String(x.enseigne1etablissement || x.denominationusuelleetablissement || "");
+          const naf = String(x.activiteprincipaleunitelegale || "");
+          return {
+            siren: String(x.siren || ""),
+            denomination: den,
+            nom_complet: den + (ens ? " (" + ens + ")" : ""),
+            enseigne: ens,
+            etat_administratif: String(x.etatadministratifunitelegale || "").toLowerCase().startsWith("a") ? "A" : "C",
+            section_activite_principale: naf.slice(0, 2),
+            activite_principale: naf,
+            siege: {
+              nom_commercial: ens,
+              liste_enseignes: enseignesOf(x),
+              adresse: [x.numerovoieetablissement, x.typevoieetablissement, x.libellevoieetablissement, x.complementadresseetablissement, x.codepostaletablissement, x.libellecommuneetablissement].filter(Boolean).join(" "),
+              code_postal: String(x.codepostaletablissement || ""),
+              libelle_commune: String(x.libellecommuneetablissement || ""),
+            },
+            dirigeants: [],
+          };
+        });
         return res.status(200).json({ results, source: "ods" });
       }
     } catch (e: any) {
