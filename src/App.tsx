@@ -1251,7 +1251,7 @@ function Modale({
     for (const m of morales) {
       const mm = m as Record<string, any>;
       try {
-        const rep = await fetch("https://recherche-entreprises.api.gouv.fr/search?q=" + encodeURIComponent(String(mm.siren)) + "&per_page=1");
+        const rep = await fetch("/api/recherche-entreprise?q=" + encodeURIComponent(String(mm.siren)) + "&per_page=1");
         if (!rep.ok) continue;
         const js = (await rep.json()) as { results?: Record<string, unknown>[] };
         const rm = (js.results || [])[0];
@@ -1277,7 +1277,7 @@ function Modale({
     const sectionRef = String(r.section_activite_principale || "");
     const ajouterSoeurs = async (terme: string, physique: boolean, proprio: string) => {
       try {
-        const repS = await fetch("https://recherche-entreprises.api.gouv.fr/search?q=" + encodeURIComponent(terme) + (physique ? "&personne_physique=true" : "&personne_morale=true") + "&per_page=15");
+        const repS = await fetch("/api/recherche-entreprise?q=" + encodeURIComponent(terme) + (physique ? "&personne_physique=true" : "&personne_morale=true") + "&per_page=15");
         if (!repS.ok) return;
         const jsS = (await repS.json()) as { results?: Record<string, unknown>[] };
         const liste = (jsS.results || []).filter((x) =>
